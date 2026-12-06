@@ -138,6 +138,17 @@ extension AppModel {
         withAnimation { showNowPlaying = true }
     }
 
+    /// Apple Music 재생이 끝난 뒤 이어서 재생(파일). 곡 사이는 끊긴다(두 엔진이 따로 재생).
+    func chainFilesAfterAppleMusic(_ tracks: [FWRemoteQueueTrack], label: String) {
+        guard fw.isConnected else {
+            showToast("⚠️ 아이패드의 파일 플레이어와 연결되어 있지 않습니다")
+            return
+        }
+        fw.chainAfterAppleMusic(tracks)
+        showToast("Apple Music 이 끝난 뒤 재생: " + label)
+        Haptics.success()
+    }
+
     /// 다음에 재생 / 대기열에 추가(파일).
     func queueFiles(_ tracks: [FWRemoteQueueTrack], next: Bool, label: String) {
         guard fw.isConnected else {

@@ -17,6 +17,7 @@ enum RemoteCommand: String, Codable {
     case requestLibrary     // 함께 오는 `library` 요청으로 라이브러리 목록 요청
     case playLibrary        // 함께 오는 `play` 요청으로 라이브러리 항목 재생
     case enqueueNext        // 함께 오는 `enqueue` 항목을 재생 큐의 맨 앞(다음 곡)에 추가
+    case chainAfterFiles    // 아이패드의 파일 재생 대기열이 끝나면 함께 오는 `play` 요청을 이어서 재생(nil 이면 예약 취소)
     case enqueueLater       // 함께 오는 `enqueue` 항목을 재생 큐의 맨 뒤에 추가
     case addToPlaylist      // 함께 오는 `addToPlaylist` 요청으로 곡을 플레이리스트에 추가
     case requestThumbs      // 함께 오는 `thumbIDs` 의 썸네일을 요청 (화면에 보일 때 지연 로딩)
