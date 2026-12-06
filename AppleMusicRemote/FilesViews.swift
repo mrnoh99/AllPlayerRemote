@@ -362,6 +362,9 @@ private struct FileTrackRow: View {
             Button { app.queueFiles([track], next: false, label: track.title) } label: {
                 Label("대기열에 추가", systemImage: "text.line.last.and.arrowtriangle.forward")
             }
+            Button { app.chainFilesAfterAppleMusic([track], label: track.title) } label: {
+                Label("Apple Music 이 끝난 뒤 재생", systemImage: "arrow.turn.down.right")
+            }
         }
         // 다른 곡 목록과 같은 스와이프: 오른쪽으로 밀면 다음에 재생, 왼쪽으로 밀면 대기열에 추가
         .swipeActions(edge: .leading, allowsFullSwipe: true) {

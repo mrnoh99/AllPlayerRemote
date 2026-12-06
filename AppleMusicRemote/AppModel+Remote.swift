@@ -194,6 +194,19 @@ extension AppModel {
                                                       enqueue: req)))
     }
 
+    /// 리모컨: 아이패드의 파일 재생 대기열이 끝나면 이 Apple Music 곡을 이어서 재생하도록 예약한다.
+    /// 곡 사이는 끊긴다(두 엔진이 따로 재생).
+    func chainAppleMusicAfterFiles(_ item: LibraryItem) {
+        guard multipeer.isConnected else {
+            showToast("⚠️ 아이패드와 연결되어 있지 않습니다")
+            return
+        }
+        let req = PlayLibraryRequest(category: .songLibrary, queue: [queueEntry(item)])
+        multipeer.send(Packet(command: CommandMessage(command: .chainAfterFiles, play: req)))
+        showToast("파일 재생이 끝난 뒤 재생: \(item.title)")
+        Haptics.success()
+    }
+
     /// 리모컨: 곡을 플레이리스트에 추가. 결과 토스트는 ack 로.
     func addToPlaylist(itemID: String, playlistID: String, songTitle: String?, playlistTitle: String?, storeID: String? = nil) {
         lastAddedPlaylistID = playlistID

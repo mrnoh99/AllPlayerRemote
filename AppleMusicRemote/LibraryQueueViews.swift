@@ -380,6 +380,9 @@ struct TrackActions: View {
         Button {
             app.enqueue(itemID: item.id, title: item.title, artist: item.artistName, storeID: item.storeID, next: false)
         } label: { Label("대기열에 추가", systemImage: "text.line.last.and.arrowtriangle.forward") }
+        Button {
+            app.chainAppleMusicAfterFiles(item)
+        } label: { Label("파일 재생이 끝난 뒤 재생", systemImage: "arrow.turn.down.right") }
         Button(action: onAddToPlaylist) { Label("플레이리스트에 추가", systemImage: "text.badge.plus") }
 
         if moveUp != nil || moveDown != nil {
