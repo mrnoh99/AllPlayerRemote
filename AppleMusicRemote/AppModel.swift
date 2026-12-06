@@ -513,6 +513,11 @@ final class AppModel: ObservableObject {
     /// 비어 있어서, 그걸로 판단하면 대기열을 덮어쓰게 됐다. 순서를 아는지 모르는지는 아이패드가 정한다.
     /// 아무것도 재생 중이 아니면 예전처럼 fromHere(목록에서 그 곡부터 끝까지 재생)를 실행한다.
     func playNow(_ item: LibraryItem, fromHere: () -> Void) {
+        // 파일이 재생 중이면 그 곡들을 예정 목록 맨 앞으로 옮기고 이 곡을 재생한다(파일 대기열이 지워지지 않는다)
+        if activeEngine == .files, stashPlayingQueueForPlayNow() {
+            playEntries([queueEntry(item)])
+            return
+        }
         guard hasCurrentTrack else {
             fromHere()
             return

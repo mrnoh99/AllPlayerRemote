@@ -59,6 +59,28 @@ extension AppModel {
         }
     }
 
+    /// 지금 재생 중인 엔진의 "지금 곡 + 남은 곡"을 예정 목록 맨 앞으로 옮긴다('지금 재생' 이 다른 엔진 곡일 때).
+    /// 새 곡이 끝나면 듣던 곡부터 원래 순서대로 이어 재생된다 — 대기열이 지워지지 않는다(듣던 곡은 처음부터 다시 재생).
+    /// 옮길 곡이 없으면 false.
+    @discardableResult
+    func stashPlayingQueueForPlayNow() -> Bool {
+        var stash: [PendingItem] = []
+        switch activeEngine {
+        case .files:
+            let queue = fw.state?.queue ?? []
+            guard let cur = fw.state?.currentIndex, queue.indices.contains(cur),
+                  let first = FWMapping.queueTrack(from: queue[cur]) else { return false }
+            stash = [PendingItem(file: first)] + takeRemainderOfPlayingQueue()
+        case .appleMusic:
+            guard hasCurrentTrack,
+                  let first = QueueLogic.upcoming(appQueue, cur: queueCurrent).first else { return false }
+            stash = [PendingItem(entry: first)] + takeRemainderOfPlayingQueue()
+        }
+        pendingChain.insert(contentsOf: stash, at: 0)
+        syncPendingChain()
+        return true
+    }
+
     /// 예정 곡을 탭/메뉴로 바로 재생한다. fromHere 면 이 곡부터(앞쪽 곡은 건너뜀), 아니면 이 곡 하나만 재생하고
     /// 나머지 예정은 그대로 둔다. 같은 엔진 곡이 이어지는 구간은 함께 재생하고, 그 뒤 구간부터 다시 예정으로 남는다.
     func playPending(at index: Int, fromHere: Bool) {

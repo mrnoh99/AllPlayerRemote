@@ -354,7 +354,7 @@ private struct FileTrackRow: View {
                     art: isCurrent ? fw.currentTrack.flatMap { fw.artworkByTrack[$0.id] } : nil,
                     isCurrent: isCurrent,
                     onTap: { app.playFiles(folderTracks, startAt: index) }) {   // 탭: 이 폴더에서 이 곡부터 재생
-            Button { app.playFiles([track], startAt: 0) } label: { Label("지금 재생", systemImage: "play.fill") }
+            Button { app.playFilesNow([track]) } label: { Label("지금 재생", systemImage: "play.fill") }
             Button { app.playFiles(folderTracks, startAt: index) } label: { Label("여기부터 재생", systemImage: "play.circle") }
             Button { app.queueFiles([track], next: true, label: track.title) } label: {
                 Label("다음에 재생", systemImage: "text.line.first.and.arrowtriangle.forward")
@@ -399,7 +399,7 @@ private struct FilesPlaylistScreen: View {
                                     art: isCurrent ? fw.currentTrack.flatMap { fw.artworkByTrack[$0.id] } : nil,
                                     isCurrent: isCurrent,
                                     onTap: { app.playFiles(playlist.tracks, startAt: i, playlistID: playlistID) }) {
-                            Button { app.playFiles([t], startAt: 0) } label: { Label("지금 재생", systemImage: "play.fill") }
+                            Button { app.playFilesNow([t]) } label: { Label("지금 재생", systemImage: "play.fill") }
                             Button { app.playFiles(playlist.tracks, startAt: i, playlistID: playlistID) } label: {
                                 Label("여기부터 재생", systemImage: "play.circle")
                             }
