@@ -24,7 +24,7 @@ struct LibraryLoadState<Content: View>: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                             .background(Color.white.opacity(0.05))
-                    } else if list.playerBuild != AppInfo.build {
+                    } else if list.playerBuild == nil {   // build 번호는 AllPlayer/AllPlayerRemote 가 따로 올라가 비교하지 않는다 — 빌드를 알리지 못하는 아주 옛 플레이어만 경고
                         BuildMismatchBanner(playerBuild: list.playerBuild)
                     }
                     if let err = list.error {
@@ -110,8 +110,8 @@ struct BuildMismatchBanner: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-            Text("아이패드 앱 build \(playerBuild ?? "3 이하") · 이 기기 build \(AppInfo.build)\n"
-                 + "두 기기 모두 같은 build 로 다시 설치해야 앨범 목차 등이 동작합니다.")
+            Text("아이패드 앱이 너무 오래된 버전입니다(build \(playerBuild ?? "3 이하")).\n"
+                 + "아이패드의 AllPlayer 를 최신으로 다시 설치해야 앨범 목차 등이 동작합니다.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)

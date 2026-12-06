@@ -171,14 +171,20 @@ struct AppleMusicHomeView: View {
 
     // MARK: - 데이터 로드
 
+    @State private var lastHomeError: String?
+
     private func loadHome() async {
-        loading = true; errorText = nil
+        loading = true; errorText = nil; lastHomeError = nil
         defer { loading = false; lastLoadedAt = Date() }
         do {
             // 홈 = 최근 재생 + 개인 맞춤 추천, 새로운 음악/검색 둘러보기 = 차트. (홈이 비었다고 차트로 대체하지 않는다 — 두 화면이 같아 보이던 원인)
             homeSections = mode == .home ? await loadForYou() : try await loadCharts()
             if homeSections.isEmpty && mode == .home {
                 errorText = "표시할 맞춤 추천이 없습니다. Apple Music 구독과 재생 기록이 있어야 나타납니다. 둘러보기는 '새로운 음악' 탭에서 볼 수 있습니다."
+                if let e = lastHomeError {
+                    // 카탈로그 요청 자체가 실패했다면 구독 문제가 아니라 MusicKit 설정(개발자 토큰) 문제일 수 있다
+                    errorText! += "\n\n[오류] " + String(e.prefix(180))
+                }
             }
         } catch {
             errorText = "Apple Music 를 불러오지 못했습니다. (구독·네트워크 확인)"
@@ -190,18 +196,26 @@ struct AppleMusicHomeView: View {
     private func loadForYou() async -> [HomeSection] {
         // 재즈·클래식 인기 플레이리스트를 맨 앞에 둔다
         var result: [HomeSection] = await loadGenreCharts(playlists: true)
-        if let recent = try? await loadRecentlyPlayed(), !recent.isEmpty {
-            result.append(HomeSection(title: "최근 재생", rows: recent))
+        do {
+            let recent = try await loadRecentlyPlayed()
+            if !recent.isEmpty { result.append(HomeSection(title: "최근 재생", rows: recent)) }
+        } catch {
+            AppLog.shared.add("홈", "최근 재생 조회 실패: \(error)")
+            lastHomeError = String(describing: error)
         }
         var req = MusicPersonalRecommendationsRequest()
         req.limit = 12
-        if let resp = try? await req.response() {
+        do {
+            let resp = try await req.response()
             for rec in resp.recommendations {
                 var rows: [HomeRow] = []
                 rows += rec.playlists.map(playlistRow)
                 rows += rec.albums.map(albumRow)
                 if !rows.isEmpty { result.append(HomeSection(title: rec.title ?? "추천", rows: rows)) }
             }
+        } catch {
+            AppLog.shared.add("홈", "맞춤 추천 조회 실패: \(error)")
+            lastHomeError = String(describing: error)
         }
         return result
     }
@@ -228,7 +242,14 @@ struct AppleMusicHomeView: View {
     /// 재즈·클래식 인기 차트 — 맨 앞에 보여 준다. '새로운 음악'은 앨범, '홈'은 플레이리스트로 달리해 두 화면이 같아 보이지 않게 한다.
     /// 장르 이름은 저장소 언어를 따르므로(재즈/Jazz, 클래식/Classical) 둘 다 찾는다. 못 찾거나 조회가 실패하면 그 줄만 건너뛴다.
     private func loadGenreCharts(playlists: Bool) async -> [HomeSection] {
-        guard let genres = try? await MusicCatalogResourceRequest<Genre>().response().items else { return [] }
+        let genres: [Genre]
+        do {
+            genres = Array(try await MusicCatalogResourceRequest<Genre>().response().items)
+        } catch {
+            AppLog.shared.add("홈", "장르 조회 실패: \(error)")
+            lastHomeError = String(describing: error)
+            return []
+        }
         let wanted: [(keys: [String], album: String, playlist: String)] = [
             (["재즈", "jazz"], "재즈 인기 앨범", "재즈 인기 플레이리스트"),
             (["클래식", "classical"], "클래식 인기 앨범", "클래식 인기 플레이리스트"),
