@@ -40,6 +40,7 @@ struct AppleMusicHomeView: View {
     }
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     private var sections: [HomeSection] {
         if mode == .search {
@@ -136,12 +137,18 @@ struct AppleMusicHomeView: View {
         }
         .task { if auth == .authorized, homeSections.isEmpty { await loadHome() } }
         // 다른 탭에서 곡을 재생하고 홈으로 돌아오면 '최근 재생'이 갱신되도록 (이미 표시 중인 내용은 지우지 않고 갱신)
-        .onAppear {
-            guard mode == .home, auth == .authorized, let t = lastLoadedAt,
-                  Date().timeIntervalSince(t) > 15, !loading else { return }
-            Task { await loadHome() }
-        }
+        .onAppear { reloadIfStale() }
+        // 앱을 오래 켜 둔 채 돌아왔을 때도 오래된 내용이면 새로 불러온다
+        .onChange(of: scenePhase) { _, phase in if phase == .active { reloadIfStale() } }
         .onChange(of: searchText) { _, q in scheduleSearch(q) }
+    }
+
+    /// 홈은 15초(최근 재생 반영), 새로운 음악·검색 둘러보기는 30분이 지나면 다시 열 때 새로 불러온다.
+    private func reloadIfStale() {
+        guard mode != .search || searchText.isEmpty, auth == .authorized, let t = lastLoadedAt, !loading else { return }
+        let limit: TimeInterval = mode == .home ? 15 : 1800
+        guard Date().timeIntervalSince(t) > limit else { return }
+        Task { await loadHome() }
     }
 
     // MARK: - Apple Music 형태의 카드 줄 (홈 · 새로운 음악)
@@ -149,6 +156,10 @@ struct AppleMusicHomeView: View {
     private var carouselView: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
+                if let t = lastLoadedAt {
+                    Text("마지막 갱신 \(t.formatted(date: .abbreviated, time: .shortened)) · 아래로 당겨 새로고침")
+                        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
+                }
                 if !net.isConnected {
                     Text("아이패드(플레이어)가 연결되면 탭해서 재생할 수 있습니다.")
                         .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
