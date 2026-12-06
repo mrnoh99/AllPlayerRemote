@@ -36,7 +36,11 @@ final class AppModel: ObservableObject {
     /// 리모컨 측에서 표시할, 플레이어가 보내온 현재 곡 정보
     @Published var nowPlaying: NowPlayingMessage?
     /// 지금 재생을 맡은 엔진. 재생 화면·미니 플레이어는 이쪽의 정보를 보여 주고 버튼도 이쪽으로 간다.
-    @Published var activeEngine: PlaybackEngine = .appleMusic
+    @Published var activeEngine: PlaybackEngine = .appleMusic {
+        didSet { if oldValue != activeEngine { activeEngineChangedForChain() } }
+    }
+    /// 지금 재생 중인 엔진과 다른 엔진의 곡을 대기열에 더하면 여기에 쌓인다(그 엔진의 대기열이 끝나면 이어서 재생).
+    @Published var pendingChain: [PendingItem] = []
     /// 아이패드의 FWPlayer(외장하드 파일 재생)와의 연결
     let fw = FWPlayerClient()
     /// 사용자가 엔진을 직접 바꾼 직후에는 옛 상태가 늦게 도착해 되돌리지 않도록 잠시 자동 전환을 막는다
