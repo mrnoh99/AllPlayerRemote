@@ -323,6 +323,8 @@ struct TrackMenu: View {
     var canMoveUp = true
     var canMoveDown = true
     var onRemove: (() -> Void)? = nil
+    /// '여기부터 이어서 재생' — 이 곡부터 목록 끝까지를 파일 재생이 끝난 뒤 이어서 재생하도록 예약
+    var onChainFromHere: (() -> Void)? = nil
     @State private var showPlaylistPicker = false
 
     var body: some View {
@@ -331,7 +333,8 @@ struct TrackMenu: View {
                 app.requestLibrary(.playlistTree)   // 목록이 없으면 받아 둔다
                 showPlaylistPicker = true
             }, onPlayFromHere: onPlayFromHere, moveUp: moveUp, moveDown: moveDown,
-               canMoveUp: canMoveUp, canMoveDown: canMoveDown, onRemove: onRemove)
+               canMoveUp: canMoveUp, canMoveDown: canMoveDown, onRemove: onRemove,
+               onChainFromHere: onChainFromHere)
         } label: {
             Image(systemName: "ellipsis")
                 .font(.body)
@@ -361,6 +364,7 @@ struct TrackActions: View {
     var canMoveUp = true
     var canMoveDown = true
     var onRemove: (() -> Void)? = nil
+    var onChainFromHere: (() -> Void)? = nil
 
     var body: some View {
         // 모든 화면(목록·전체 앨범·대기열)에서 같은 항목과 순서 (Apple Music 메뉴와 같은 모양)
@@ -381,8 +385,14 @@ struct TrackActions: View {
             app.enqueue(itemID: item.id, title: item.title, artist: item.artistName, storeID: item.storeID, next: false)
         } label: { Label("대기열에 추가", systemImage: "text.line.last.and.arrowtriangle.forward") }
         Button {
-            app.chainAppleMusicAfterFiles(item)
+            app.chainAppleMusicAfterFiles([item])
         } label: { Label("파일 재생이 끝난 뒤 재생", systemImage: "arrow.turn.down.right") }
+        if let onChainFromHere {
+            Button(action: onChainFromHere) {
+                Label("여기부터 파일 재생이 끝난 뒤 재생", systemImage: "arrow.turn.down.right.circle")
+            }
+        }
+        Button { app.cancelChains() } label: { Label("끝난 뒤 재생 예약 지우기", systemImage: "xmark.circle") }
         Button(action: onAddToPlaylist) { Label("플레이리스트에 추가", systemImage: "text.badge.plus") }
 
         if moveUp != nil || moveDown != nil {

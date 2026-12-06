@@ -259,6 +259,8 @@ private struct FileSongRow<MenuItems: View>: View {
     var art: Data? = nil
     var isCurrent = false
     var dim = false
+    /// '여기부터 이어서 재생' 로 예약할 곡들(이 곡부터 목록 끝까지). 없으면 한 곡만 예약하는 항목만 보인다.
+    var chainFromHere: [FWRemoteQueueTrack]? = nil
     let onTap: () -> Void
     @ViewBuilder let menu: () -> MenuItems
 
@@ -286,6 +288,16 @@ private struct FileSongRow<MenuItems: View>: View {
             Menu {
                 menu()
                 if let track {
+                    Divider()
+                    Button { app.chainFilesAfterAppleMusic([track], label: title) } label: {
+                        Label("Apple Music 이 끝난 뒤 재생", systemImage: "arrow.turn.down.right")
+                    }
+                    if let chainFromHere, chainFromHere.count > 1 {
+                        Button { app.chainFilesAfterAppleMusic(chainFromHere, label: "\(chainFromHere.count)곡") } label: {
+                            Label("여기부터 Apple Music 이 끝난 뒤 재생", systemImage: "arrow.turn.down.right.circle")
+                        }
+                    }
+                    Button { app.cancelChains() } label: { Label("끝난 뒤 재생 예약 지우기", systemImage: "xmark.circle") }
                     Divider()
                     addToPlaylistMenu(track)
                 }
@@ -353,6 +365,7 @@ private struct FileTrackRow: View {
                     subtitle: item.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) },
                     art: isCurrent ? fw.currentTrack.flatMap { fw.artworkByTrack[$0.id] } : nil,
                     isCurrent: isCurrent,
+                    chainFromHere: Array(folderTracks[index...]),
                     onTap: { app.playFiles(folderTracks, startAt: index) }) {   // 탭: 이 폴더에서 이 곡부터 재생
             Button { app.playFiles([track], startAt: 0) } label: { Label("지금 재생", systemImage: "play.fill") }
             Button { app.playFiles(folderTracks, startAt: index) } label: { Label("여기부터 재생", systemImage: "play.circle") }
@@ -361,9 +374,6 @@ private struct FileTrackRow: View {
             }
             Button { app.queueFiles([track], next: false, label: track.title) } label: {
                 Label("대기열에 추가", systemImage: "text.line.last.and.arrowtriangle.forward")
-            }
-            Button { app.chainFilesAfterAppleMusic([track], label: track.title) } label: {
-                Label("Apple Music 이 끝난 뒤 재생", systemImage: "arrow.turn.down.right")
             }
         }
         // 다른 곡 목록과 같은 스와이프: 오른쪽으로 밀면 다음에 재생, 왼쪽으로 밀면 대기열에 추가
@@ -401,6 +411,7 @@ private struct FilesPlaylistScreen: View {
                         FileSongRow(app: app, fw: fw, track: t, title: t.title,
                                     art: isCurrent ? fw.currentTrack.flatMap { fw.artworkByTrack[$0.id] } : nil,
                                     isCurrent: isCurrent,
+                                    chainFromHere: Array(playlist.tracks[i...]),
                                     onTap: { app.playFiles(playlist.tracks, startAt: i, playlistID: playlistID) }) {
                             Button { app.playFiles([t], startAt: 0) } label: { Label("지금 재생", systemImage: "play.fill") }
                             Button { app.playFiles(playlist.tracks, startAt: i, playlistID: playlistID) } label: {

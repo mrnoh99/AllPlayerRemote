@@ -940,7 +940,8 @@ struct TrackList: View {
                             TrackMenu(app: app, item: item, onPlayFromHere: { onSelect(item) },
                                       moveUp: onMove.map { m in { m(IndexSet(integer: index), index - 1) } },
                                       moveDown: onMove.map { m in { m(IndexSet(integer: index), index + 2) } },
-                                      canMoveUp: index > 0, canMoveDown: index < filtered.count - 1)
+                                      canMoveUp: index > 0, canMoveDown: index < filtered.count - 1,
+                                      onChainFromHere: { app.chainAppleMusicAfterFiles(Array(filtered[index...])) })
                         }
                         .id(item.id)
                         // Apple Music 처럼: 오른쪽으로 밀면 다음에 재생, 왼쪽으로 밀면 맨 뒤에 재생
