@@ -123,6 +123,28 @@ extension AppModel {
         withAnimation { showNowPlaying = true }   // 곡을 고르면 Now Playing 을 연다(다른 목록과 같은 동작)
     }
 
+    /// 파일 곡을 '지금 재생': 재생 중인 대기열을 지우지 않고 새 곡을 맨 앞(지금 곡 자리)에 넣는다.
+    /// 듣던 곡과 남은 곡은 그 뒤로 밀려 이어지고, 지난 곡 기록은 그대로 둔다.
+    /// Apple Music 이 재생 중이면 그 곡들을 '이어서 재생 예정' 맨 앞으로 옮긴 뒤 재생한다.
+    func playFilesNow(_ tracks: [FWRemoteQueueTrack]) {
+        guard !tracks.isEmpty else { return }
+        guard fw.isConnected else {
+            showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다. 아이패드에서 AllPlayer를 켜 주세요")
+            return
+        }
+        if activeEngine == .files, let st = fw.state, let cur = st.currentIndex, st.queue.indices.contains(cur) {
+            let before = st.queue[..<cur].compactMap { FWMapping.queueTrack(from: $0) }
+            let rest = st.queue[cur...].compactMap { FWMapping.queueTrack(from: $0) }
+            Haptics.light()
+            fw.setQueue(before + tracks + rest, startAt: before.count, playlistID: nil)
+            withAnimation { showNowPlaying = true }
+            showToast("지금 재생: 듣던 곡은 다음으로 밀렸습니다")
+            return
+        }
+        stashPlayingQueueForPlayNow()
+        playFiles(tracks, startAt: 0)
+    }
+
     func playFolderFiles(sourceID: String, path: String) {
         guard fw.isConnected else {
             showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다. 아이패드에서 AllPlayer를 켜 주세요")
