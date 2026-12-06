@@ -257,6 +257,15 @@ struct FilesNowPlayingStar: View {
 
 /// 파일 곡 한 행 — PhoneToPad 의 곡 행과 같은 구성: ☆ · 앨범아트 자리 · 제목/부제 · 길이 · ⋯ 메뉴.
 /// 재생 중인 곡은 앨범아트 위에 스피커 배지, 이미 재생한 곡(dim)은 흐리게.
+/// 파일 대기열 행의 순서 이동·제거 동작
+struct FileRowEdit {
+    var moveUp: () -> Void
+    var moveDown: () -> Void
+    var canMoveUp: Bool
+    var canMoveDown: Bool
+    var remove: (() -> Void)?
+}
+
 private struct FileSongRow<MenuItems: View>: View {
     let app: AppModel
     @ObservedObject var fw: FWPlayerClient
@@ -267,6 +276,8 @@ private struct FileSongRow<MenuItems: View>: View {
     var art: Data? = nil
     var isCurrent = false
     var dim = false
+    /// 대기열 행에서만: 위/아래 이동·제거(플레이리스트 항목 뒤에 둔다 — Apple Music 행과 같은 순서)
+    var edit: FileRowEdit? = nil
     let onTap: () -> Void
     @ViewBuilder let menu: () -> MenuItems
 
@@ -294,8 +305,18 @@ private struct FileSongRow<MenuItems: View>: View {
             Menu {
                 menu()
                 if let track {
-                    Divider()
                     addToPlaylistMenu(track)
+                }
+                if let edit {
+                    Divider()
+                    Button(action: edit.moveUp) { Label("위로 이동", systemImage: "arrow.up") }
+                        .disabled(!edit.canMoveUp)
+                    Button(action: edit.moveDown) { Label("아래로 이동", systemImage: "arrow.down") }
+                        .disabled(!edit.canMoveDown)
+                    if let remove = edit.remove {
+                        Divider()
+                        Button(role: .destructive, action: remove) { Label("대기열에서 제거", systemImage: "trash") }
+                    }
                 }
             } label: {
                 Image(systemName: "ellipsis")
@@ -531,7 +552,7 @@ struct FilesQueueView: View {
                             PendingChainSection(app: app)
                         }
                         .listStyle(.plain)
-                        .scrollDisabled(drag != nil)
+                        .scrollDisabled(drag != nil || app.queueDragActive)
                         .onPreferenceChange(FilesRowHeightKey.self) { if $0 > 0 { rowHeight = $0 } }
                         .onAppear {
                             guard hasCurrent, cur > 0 else { return }
@@ -673,6 +694,12 @@ struct FilesQueueView: View {
         return HStack(spacing: 0) {
             FileSongRow(app: app, fw: fw, track: qt, title: t.title, subtitle: t.artistLine ?? t.album,
                         duration: t.duration, art: artwork(for: t, isCurrent: isCurrent), isCurrent: isCurrent,
+                        edit: FileRowEdit(
+                            moveUp: { fw.moveQueue(from: [index], to: index - 1) },
+                            moveDown: { fw.moveQueue(from: [index], to: index + 2) },
+                            canMoveUp: !isCurrent && index > cur + 1,
+                            canMoveDown: !isCurrent && !isLast,
+                            remove: isCurrent ? nil : { fw.removeFromQueue(at: [index]) }),
                         onTap: { fw.playIndex(index) }) {
                 Button { fw.playIndex(index) } label: { Label("지금 재생", systemImage: "play.fill") }
                 if let qt {
@@ -681,17 +708,6 @@ struct FilesQueueView: View {
                     }
                     Button { app.queueFiles([qt], next: false, label: t.title) } label: {
                         Label("대기열에 추가", systemImage: "text.line.last.and.arrowtriangle.forward")
-                    }
-                }
-                if !isCurrent {
-                    Divider()
-                    Button { fw.moveQueue(from: [index], to: index - 1) } label: { Label("위로 이동", systemImage: "arrow.up") }
-                        .disabled(index <= cur + 1)
-                    Button { fw.moveQueue(from: [index], to: index + 2) } label: { Label("아래로 이동", systemImage: "arrow.down") }
-                        .disabled(isLast)
-                    Divider()
-                    Button(role: .destructive) { fw.removeFromQueue(at: [index]) } label: {
-                        Label("대기열에서 제거", systemImage: "trash")
                     }
                 }
             }

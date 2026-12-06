@@ -39,6 +39,8 @@ final class AppModel: ObservableObject {
     @Published var activeEngine: PlaybackEngine = .appleMusic
     /// 지금 재생 중인 엔진과 다른 엔진의 곡을 대기열에 더하면 여기에 쌓인다(그 엔진의 대기열이 끝나면 이어서 재생).
     @Published var pendingChain: [PendingItem] = []
+    /// 대기열에서 행을 끌어 옮기는 중(목록 스크롤을 잠근다)
+    @Published var queueDragActive = false
     /// 아이패드의 FWPlayer(외장하드 파일 재생)와의 연결
     let fw = FWPlayerClient()
     /// 사용자가 엔진을 직접 바꾼 직후에는 옛 상태가 늦게 도착해 되돌리지 않도록 잠시 자동 전환을 막는다
