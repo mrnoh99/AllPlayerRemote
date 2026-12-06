@@ -210,6 +210,8 @@ enum FWRemoteCommand: Codable, Hashable {
     case showNowPlaying
     /// Find folders and files by name across every source; answered with `searchResults`.
     case search(query: String)
+    /// Ask for small covers of these files (list rows); answered with `thumbnails`.
+    case requestThumbnails(tracks: [FWRemoteQueueTrack])
     /// Toggle shuffle on/off.
     case toggleShuffle
     /// Cycle repeat: off → all → one → off.
@@ -256,6 +258,12 @@ enum FWRemoteCommand: Codable, Hashable {
 /// frequent state push so the image isn't re-sent on every update). The JPEG is
 /// Base64-encoded and downscaled.
 struct FWRemoteArtwork: Codable, Hashable {
+    var trackID: String
+    var jpegBase64: String
+}
+
+/// A small cover for one file in a list. `trackID` is `sourceID::path`.
+struct FWRemoteThumbnail: Codable, Hashable {
     var trackID: String
     var jpegBase64: String
 }
@@ -316,4 +324,5 @@ enum FWRemoteMessage: Codable {
     case artwork(FWRemoteArtwork)
     case catalogInfo(FWRemoteCatalogInfo)
     case searchResults(FWRemoteSearchResults)
+    case thumbnails([FWRemoteThumbnail])
 }

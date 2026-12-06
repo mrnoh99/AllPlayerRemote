@@ -53,6 +53,12 @@ final class FWPlayerClient: ObservableObject {
     @Published private(set) var listings: [String: FWRemoteListing] = [:]
     /// 마지막 이름 검색 결과(외장하드 곡·폴더)
     @Published private(set) var searchResults: FWRemoteSearchResults?
+    /// 목록 행용 작은 커버(`sourceID::path` → JPEG). 아이패드의 AllPlayer 가 읽을 수 있는 로컬 파일만 온다.
+    @Published private(set) var thumbByTrack: [String: Data] = [:]
+    /// 이미 요청한 곡(응답이 없는 곡을 되풀이해 묻지 않는다) · 모아서 보낼 대기 목록
+    private var thumbRequested: Set<String> = []
+    private var thumbPending: [FWRemoteQueueTrack] = []
+    private var thumbFlushTask: Task<Void, Never>?
     /// 곡별 앨범아트(JPEG). 플레이어가 상태와 따로 보내 준다.
     @Published private(set) var artworkByTrack: [String: Data] = [:]
     @Published private(set) var catalogByTrack: [String: FWRemoteCatalogInfo] = [:]
@@ -444,6 +450,9 @@ final class FWPlayerClient: ObservableObject {
         artworkByTrack = [:]
         catalogByTrack = [:]
         favoriteOverrides = [:]
+        thumbByTrack = [:]
+        thumbRequested = []
+        thumbPending = []
     }
 
     // MARK: - PIN
@@ -518,6 +527,10 @@ final class FWPlayerClient: ObservableObject {
             guard status == .connected else { return }
             if catalogByTrack.count > 32 { catalogByTrack.removeAll() }
             catalogByTrack[info.trackID] = info
+        case .thumbnails(let list):
+            guard status == .connected else { return }
+            if thumbByTrack.count > 600 { thumbByTrack.removeAll(); thumbRequested.removeAll() }
+            for t in list { if let d = Data(base64Encoded: t.jpegBase64) { thumbByTrack[t.trackID] = d } }
         case .searchResults(let r):
             guard status == .connected else { return }
             searchResults = r
@@ -553,6 +566,32 @@ final class FWPlayerClient: ObservableObject {
     /// 모든 소스에서 폴더·파일 이름으로 찾는다. 결과는 `searchResults` 로 온다.
     func search(_ query: String) { send(.search(query: query)) }
     func clearSearch() { searchResults = nil }
+
+    /// 목록 행에 보이는 곡의 작은 커버를 아직 없으면 요청한다. 행이 나타날 때마다 불리므로
+    /// 잠깐 모았다가 한 번에(최대 30곡) 보낸다.
+    func requestThumbnail(for track: FWRemoteQueueTrack) {
+        let id = Self.thumbID(track)
+        guard isConnected, thumbByTrack[id] == nil, !thumbRequested.contains(id) else { return }
+        thumbRequested.insert(id)
+        thumbPending.append(track)
+        if thumbFlushTask == nil { flushThumbnailsLater() }
+    }
+
+    private func flushThumbnails() {
+        let batch = Array(thumbPending.prefix(30))
+        thumbPending.removeFirst(min(30, thumbPending.count))
+        if !batch.isEmpty { send(.requestThumbnails(tracks: batch)) }
+        if !thumbPending.isEmpty { flushThumbnailsLater() }
+    }
+
+    private func flushThumbnailsLater() {
+        thumbFlushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            await MainActor.run { self?.thumbFlushTask = nil; self?.flushThumbnails() }
+        }
+    }
+
+    static func thumbID(_ t: FWRemoteQueueTrack) -> String { t.sourceID + "::" + t.path }
 
     func browse(sourceID: String, path: String) {
         listings.removeValue(forKey: Self.key(sourceID, path))

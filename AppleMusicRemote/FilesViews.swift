@@ -265,6 +265,11 @@ private struct FileSongRow<MenuItems: View>: View {
     @State private var showNewPlaylist = false
     @State private var newPlaylistName = ""
 
+    /// 재생 중인 곡의 큰 커버, 없으면 아이패드가 보내 준 목록용 작은 커버
+    private var shownArt: Data? {
+        art ?? track.flatMap { fw.thumbByTrack[FWPlayerClient.thumbID($0)] }
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             FileStar(fw: fw, track: track)
@@ -273,7 +278,7 @@ private struct FileSongRow<MenuItems: View>: View {
                 onTap()
             } label: {
                 LibraryRow(title: title, subtitle: subtitle, duration: duration,
-                           leading: art.map { LibraryRow.Leading.art($0) } ?? .icon("music.note"),
+                           leading: shownArt.map { LibraryRow.Leading.art($0) } ?? .icon("music.note"),
                            highlight: isCurrent ? app.themeAccent : nil, playing: isCurrent)
                     .opacity(dim ? 0.6 : 1)
             }
@@ -294,6 +299,7 @@ private struct FileSongRow<MenuItems: View>: View {
             }
             .buttonStyle(.plain)
         }
+        .onAppear { if let track { fw.requestThumbnail(for: track) } }
         .alert("새 플레이리스트", isPresented: $showNewPlaylist) {
             TextField("이름", text: $newPlaylistName)
             Button("만들기") {
