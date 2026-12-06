@@ -125,9 +125,25 @@ struct QueueView: View {
                     QueueSelectionPanel(sections: selectSections, selected: $selected, tint: app.themeAccent,
                                         onDelete: deleteSelected,
                                         onCancel: { selecting = false; selected = [] })
-                } else if !managedRows.isEmpty || !app.appQueueHistory.isEmpty || !app.pendingChain.isEmpty {
+                } else if !managedRows.isEmpty || !app.appQueueHistory.isEmpty || !app.pendingChain.isEmpty || !app.playedFileTracks.isEmpty {
                     ScrollViewReader { proxy in
                     List {
+                        // 파일(외장하드)로 재생한 곡도 함께 보여 준다(앞쪽 = 더 오래된 곡)
+                        if !app.playedFileTracks.isEmpty {
+                            Section {
+                                ForEach(Array(app.playedFileTracks.enumerated()), id: \.offset) { _, t in
+                                    Button {
+                                        if let q = FWMapping.queueTrack(from: t) { app.playFilesNow([q]) }
+                                    } label: {
+                                        LibraryRow(title: t.title, subtitle: t.artistLine ?? t.album, leading: .icon("externaldrive"))
+                                            .opacity(0.55)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            } header: {
+                                Text("재생한 곡 · 파일 (\(app.playedFileTracks.count)곡)")
+                            }
+                        }
                         // 이미 재생한 곡: 현재 곡 위에 오래된 것부터 보여 준다
                         if !app.appQueueHistory.isEmpty {
                             Section {

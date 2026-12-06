@@ -123,3 +123,20 @@ extension AppModel {
         Haptics.success()
     }
 }
+
+// MARK: 재생한 곡 목록(두 엔진 합쳐 보기)
+
+extension AppModel {
+    /// 파일 엔진에서 이미 재생한 곡들(오래된 것부터). Apple Music 대기열 화면의 '재생한 곡'에 함께 보여 준다.
+    /// 지금 곡은 아직 듣는 중이거나 예약 목록에 다시 들어 있으면 뺀다.
+    var playedFileTracks: [FWRemoteTrack] {
+        guard let st = fw.state, let cur = st.currentIndex, st.queue.indices.contains(cur) else { return [] }
+        var end = cur
+        if activeEngine == .appleMusic {
+            // 파일이 끝까지 재생돼 Apple Music 으로 넘어온 경우 그 곡도 재생한 곡이다(예약 목록에 다시 있으면 제외)
+            let path = st.queue[cur].path
+            if !pendingChain.contains(where: { $0.file?.path == path }) { end = cur + 1 }
+        }
+        return Array(st.queue[..<end])
+    }
+}

@@ -488,7 +488,7 @@ struct FilesQueueView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 controls
-                if queue.isEmpty && app.pendingChain.isEmpty {
+                if queue.isEmpty && app.pendingChain.isEmpty && app.appQueueHistory.isEmpty {
                     LibraryPlaceholder(icon: "music.note.list", text: "파일 재생 대기열이 비어 있습니다. 보관함의 외장하드에서 곡을 고르세요.")
                 } else if selecting {
                     QueueSelectionPanel(sections: selectSections, selected: $selected, tint: app.themeAccent,
@@ -497,6 +497,19 @@ struct FilesQueueView: View {
                 } else {
                     ScrollViewReader { proxy in
                         List {
+                            if !app.appQueueHistory.isEmpty {
+                                Section {
+                                    ForEach(Array(app.appQueueHistory.enumerated()), id: \.offset) { _, e in
+                                        Button { app.playEntriesNow([e]) } label: {
+                                            LibraryRow(title: e.title, subtitle: e.artist, leading: .icon("music.note"))
+                                                .opacity(0.55)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                } header: {
+                                    Text("재생한 곡 · Apple Music (\(app.appQueueHistory.count)곡)")
+                                }
+                            }
                             if hasCurrent, cur > 0 {
                                 Section {
                                     ForEach(0..<cur, id: \.self) { i in
