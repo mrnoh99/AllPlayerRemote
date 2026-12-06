@@ -125,6 +125,47 @@ final class FWMappingTests: XCTestCase {
 
     func testServiceTypeAndVersionMatchFWPlayer() {
         XCTAssertEqual(fwRemoteServiceType, "_allplayer._tcp")
-        XCTAssertEqual(fwRemoteProtocolVersion, 13)
+        XCTAssertEqual(fwRemoteProtocolVersion, 14)
+    }
+
+    // MARK: 아이패드가 소유한 예약 목록(통합 대기열)
+
+    func testChainMessageRoundTrip() throws {
+        let items = [
+            FWRemoteChainItem(id: "a", file: FWRemoteQueueTrack(sourceID: "s", path: "/x.flac", title: "파일 곡")),
+            FWRemoteChainItem(id: "b", music: FWRemoteChainMusic(id: "123", title: "음악 곡", artist: "가수", storeID: "999")),
+        ]
+        let data = try JSONEncoder().encode(FWRemoteMessage.chain(items))
+        guard case .chain(let back) = try JSONDecoder().decode(FWRemoteMessage.self, from: data) else {
+            return XCTFail("chain 으로 읽히지 않음")
+        }
+        XCTAssertEqual(back, items)
+        XCTAssertNotNil(back[0].file)
+        XCTAssertNil(back[0].music)
+        XCTAssertEqual(back[1].music?.storeID, "999")
+    }
+
+    func testChainCommandsRoundTrip() throws {
+        let item = FWRemoteChainItem(file: FWRemoteQueueTrack(sourceID: "s", path: "/p", title: "t"))
+        let commands: [FWRemoteCommand] = [
+            .chainAdd(items: [item], placement: "next"),
+            .chainPlayNow(items: [item]),
+            .chainRemove(ids: ["a", "b"]),
+            .chainMove(id: "a", toIndex: 2),
+            .chainClear,
+            .chainPlay(id: "a", fromHere: true),
+        ]
+        for command in commands {
+            let data = try JSONEncoder().encode(FWRemoteMessage.command(command))
+            guard case .command(let back) = try JSONDecoder().decode(FWRemoteMessage.self, from: data) else {
+                return XCTFail("command 로 읽히지 않음: \(command)")
+            }
+            XCTAssertEqual(String(describing: back), String(describing: command))
+        }
+    }
+
+    func testChainItemIDDefaultsToEmptyForOutgoingItems() {
+        // 보내는 쪽은 id 를 비워 두고, 아이패드가 새로 정한다
+        XCTAssertEqual(FWRemoteChainItem(file: FWRemoteQueueTrack(sourceID: "s", path: "/p", title: "t")).id, "")
     }
 }

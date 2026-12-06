@@ -45,38 +45,15 @@ extension AppModel {
         }
     }
 
-    /// 폴더 전체(하위 폴더 포함)를 넣는다. 폴더 안 곡 목록은 아이패드가 펼치므로 위치만 알려 준다.
-    /// Apple Music 재생 중에 '다음/맨 뒤'는 아이패드가 펼친 목록을 알 수 없어, 화면에 보이는 폴더 직속 곡(directTracks)만 예정 목록에 쌓는다.
+    /// 폴더 전체(하위 폴더 포함)를 넣는다. 폴더 안 곡 목록은 아이패드가 펼치고, 어디에 어떻게 넣을지도 아이패드가 정한다.
     func placeFolder(sourceID: String, path: String, directTracks: [FWRemoteQueueTrack],
                      _ placement: QueuePlacement, label: String) {
         guard fw.isConnected else {
             showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다. 아이패드에서 AllPlayer를 켜 주세요")
             return
         }
-        if activeEngine == .appleMusic, hasCurrentTrack {
-            switch placement {
-            case .now:
-                stashPlayingQueueForPlayNow()
-                playFolderFiles(sourceID: sourceID, path: path)
-            case .next, .later:
-                guard !directTracks.isEmpty else {
-                    showToast("Apple Music 재생 중에는 이 폴더의 곡 목록을 아직 몰라 추가할 수 없습니다. 폴더를 열어 곡을 추가하세요")
-                    return
-                }
-                queueFiles(directTracks, next: placement == .next, label: label)
-            }
-            return
-        }
-        guard hasPlayingQueue else {
-            playFolderFiles(sourceID: sourceID, path: path)
-            return
-        }
-        // 예약 목록이 있으면 '맨 뒤'는 그 목록의 끝이므로, 폴더 직속 곡을 예약 목록 끝에 붙인다
-        if placement == .later, !pendingChain.isEmpty, !directTracks.isEmpty {
-            queueFiles(directTracks, next: false, label: label)
-            return
-        }
         Haptics.light()
+        if placement == .now { prepareFilesEngine() }
         fw.playFolder(sourceID: sourceID, path: path, placement: placement.rawValue)
         if placement == .now { withAnimation { showNowPlaying = true } }
         showToast(placement.toastPrefix + label)
@@ -93,13 +70,18 @@ extension AppModel {
         }
     }
 
-    /// 곡들을 지금 재생: 듣던 대기열이 있으면 지우지 않고 맨 앞에 끼워 넣는다(듣던 곡·남은 곡은 뒤로).
+    /// 곡들을 지금 재생: 듣던 대기열이 있으면 지우지 않고 맨 앞에 끼워 넣는다(듣던 곡·남은 곡은 뒤로, 다른 엔진이어도 같다).
     func playEntriesNow(_ entries: [QueueEntry]) {
         guard !entries.isEmpty else { return }
-        if activeEngine == .files, stashPlayingQueueForPlayNow() {
-            playEntries(entries)
+        if fw.isConnected {
+            Haptics.light()
+            prepareAppleMusicEngine()
+            fw.chainPlayNow(entries.map { PendingItem(entry: $0).wire })
+            markAwaitingPlayback()
+            withAnimation { showNowPlaying = true }
             return
         }
+        // 아이패드 AllPlayer 와 연결이 없을 때(Apple Music 만 쓰는 경우)
         if hasCurrentTrack {
             playLibrary(PlayLibraryRequest(category: .songLibrary, queue: entries, keepQueue: true))
         } else {
@@ -107,10 +89,10 @@ extension AppModel {
         }
     }
 
-    /// 곡 여러 개를 다음에 재생 / 맨 뒤에 추가. 아이패드에는 곡 하나씩 보내되, '다음'은 순서가 유지되도록 거꾸로 보낸다.
+    /// 곡 여러 개를 다음에 재생 / 맨 뒤에 추가.
     func enqueueEntries(_ entries: [QueueEntry], next: Bool, label: String) {
         guard !entries.isEmpty else { return }
-        if filesArePlayingNow || (!next && !pendingChain.isEmpty) {
+        if fw.isConnected {
             addPending(entries.map { PendingItem(entry: $0) }, next: next, label: label)
             return
         }

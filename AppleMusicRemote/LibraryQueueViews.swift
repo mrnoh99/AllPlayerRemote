@@ -340,7 +340,7 @@ struct QueueView: View {
             let keep = managedRows.enumerated().filter { !drop.contains($0.offset) }.map(\.element.id)
             app.editQueue(keep)
         }
-        let pids = Set(selected.compactMap { $0.hasPrefix("p-") ? UUID(uuidString: String($0.dropFirst(2))) : nil })
+        let pids = Set(selected.compactMap { $0.hasPrefix("p-") ? String($0.dropFirst(2)) : nil })
         app.removePending(ids: pids)
         app.showToast("\(drop.count + pids.count)곡을 대기열에서 뺐습니다")
         Haptics.success()

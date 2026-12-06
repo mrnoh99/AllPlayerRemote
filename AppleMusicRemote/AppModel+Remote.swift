@@ -189,8 +189,8 @@ extension AppModel {
 
     /// 리모컨: 곡 하나를 아이패드 재생 큐에 추가(다음 곡 / 맨 뒤). 결과 토스트는 플레이어의 ack 로 띄운다.
     func enqueue(itemID: String, title: String?, artist: String? = nil, storeID: String? = nil, next: Bool) {
-        // 파일 재생 중이면 그 대기열이 끝난 뒤에 이어서 재생되도록 '이어서 재생 예정'에 쌓는다(사용자는 구분하지 않는다)
-        if filesArePlayingNow || (!next && !pendingChain.isEmpty) {
+        // 아이패드 AllPlayer 와 연결돼 있으면 끼워 넣는 위치(엔진 대기열 / 예약 목록)를 아이패드가 정한다
+        if fw.isConnected {
             let entry = QueueEntry(id: itemID, title: title ?? "", artist: artist, storeID: storeID)
             addPending([PendingItem(entry: entry)], next: next, label: title ?? "")
             return
