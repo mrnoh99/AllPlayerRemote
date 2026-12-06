@@ -59,6 +59,37 @@ extension AppModel {
         }
     }
 
+    /// 예정 곡을 탭/메뉴로 바로 재생한다. fromHere 면 이 곡부터(앞쪽 곡은 건너뜀), 아니면 이 곡 하나만 재생하고
+    /// 나머지 예정은 그대로 둔다. 같은 엔진 곡이 이어지는 구간은 함께 재생하고, 그 뒤 구간부터 다시 예정으로 남는다.
+    func playPending(at index: Int, fromHere: Bool) {
+        guard pendingChain.indices.contains(index) else { return }
+        let item = pendingChain[index]
+        if !fromHere {
+            pendingChain.remove(at: index)
+            syncPendingChain()
+            playPendingRun([item])
+            return
+        }
+        // 이 곡부터, 같은 엔진 곡이 이어지는 만큼을 한 구간으로 재생
+        var run: [PendingItem] = []
+        var i = index
+        while i < pendingChain.count, (pendingChain[i].file != nil) == (item.file != nil) {
+            run.append(pendingChain[i]); i += 1
+        }
+        pendingChain = Array(pendingChain[i...])
+        syncPendingChain()
+        playPendingRun(run)
+    }
+
+    private func playPendingRun(_ run: [PendingItem]) {
+        let files = run.compactMap(\.file)
+        if !files.isEmpty {
+            playFiles(files, startAt: 0)
+        } else {
+            playEntries(run.compactMap(\.entry))
+        }
+    }
+
     func removePending(at offsets: IndexSet) {
         pendingChain.remove(atOffsets: offsets)
         syncPendingChain()
@@ -125,9 +156,21 @@ struct PendingChainSection: View {
             Section {
                 ForEach(Array(app.pendingChain.enumerated()), id: \.element.id) { index, item in
                     HStack(spacing: 0) {
-                        LibraryRow(title: item.title, subtitle: item.subtitle, leading: .icon("music.note"))
-                            .opacity(0.85)
+                        Button {
+                            Haptics.light()
+                            app.playPending(at: index, fromHere: true)
+                        } label: {
+                            LibraryRow(title: item.title, subtitle: item.subtitle, leading: .icon("music.note"))
+                        }
+                        .buttonStyle(.plain)
                         Menu {
+                            Button { app.playPending(at: index, fromHere: false) } label: {
+                                Label("지금 재생", systemImage: "play.fill")
+                            }
+                            Button { app.playPending(at: index, fromHere: true) } label: {
+                                Label("여기부터 재생", systemImage: "play.circle")
+                            }
+                            Divider()
                             Button { app.movePending(from: index, to: 0) } label: {
                                 Label("맨 위로", systemImage: "arrow.up.to.line")
                             }
@@ -167,8 +210,6 @@ struct PendingChainSection: View {
                     Button("모두 지우기", role: .destructive) { app.clearPending() }
                         .font(.caption)
                 }
-            } footer: {
-                Text("지금 대기열이 끝나면 이어서 재생됩니다. ⋯ 메뉴로 순서를 바꾸고, 왼쪽으로 밀어 지울 수 있습니다.")
             }
         }
     }
