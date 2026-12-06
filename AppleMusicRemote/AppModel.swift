@@ -515,6 +515,8 @@ final class AppModel: ObservableObject {
 
     /// FWPlayer 의 상태·앨범아트가 바뀌면 파일 재생 중인 화면을 갱신한다(@Published 는 값이 바뀌기 직전에 알리므로 한 박자 뒤에 읽는다)
     private func wireFilesBridge() {
+        // AllPlayer 의 PIN 은 모든 기기에서 4822 로 고정이다 — 새로 설치한 리모컨도 PIN 입력 없이 바로 연결한다.
+        fw.autoPIN = "4822"
         // 아이패드(플레이어): 같은 기기의 FWPlayer 가 재생·로딩 중이면 무음 오디오를 쉰다
         fw.$state
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateFilesBusy() } }
