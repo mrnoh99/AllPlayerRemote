@@ -87,6 +87,8 @@ final class FWPlayerClient: ObservableObject {
     private var connectWatchdogTask: Task<Void, Never>?
     private var lastMessageDate = Date()
     private var isBackgrounded = false
+    /// 화면이 안 보이는 동안 true — 화면용 상태 갱신을 줄인다(ContentView 가 설정).
+    var isBackgroundUI = false
     private var started = false
     /// 연결하려는 플레이어의 Bonjour 이름(주소가 바뀌어도 같은 플레이어인지 알아보는 기준)
     private var currentPlayerName: String?
@@ -526,6 +528,13 @@ final class FWPlayerClient: ObservableObject {
             }
         case .state(let s):
             guard status == .connected || status == .authenticating else { return }
+            // 백그라운드: 재생 위치만 바뀐 상태 갱신은 버린다. 값을 바꾸면 화면이 2초마다 다시 계산돼 CPU 를 쓰고,
+            // iOS 가 백그라운드 CPU 한도 초과로 앱을 종료할 수 있다(AllPlayer 에서 실제로 겪은 문제).
+            if isBackgroundUI, var a = state {
+                var b = s
+                a.currentTime = 0; b.currentTime = 0
+                if a == b { return }
+            }
             logPlayerChanges(old: state, new: s)
             state = s
         case .library(let lib):

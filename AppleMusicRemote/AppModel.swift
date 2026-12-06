@@ -61,6 +61,12 @@ final class AppModel: ObservableObject {
     /// 리모컨 측 진행 위치(플레이어가 1초마다 보내옴) + 받은 시각(로컬 보간용)
     @Published var playback: PlaybackPosition?
     var playbackReceivedAt = Date()
+    /// 화면이 안 보이는 동안 true. 위치 값 같은 초당 갱신을 멈춰 백그라운드 CPU 사용을 줄인다.
+    private(set) var isInBackgroundUI = false
+    func setBackgroundUI(_ on: Bool) {
+        isInBackgroundUI = on
+        fw.isBackgroundUI = on
+    }
 
     /// 리모컨: 현재 곡 가사 (없으면 nil) / 조회 중 여부
     @Published var lyrics: Lyrics?
@@ -324,7 +330,7 @@ final class AppModel: ObservableObject {
         // 리모컨: 진행 위치 수신 → 보간용 기준값 저장
         multipeer.onPosition = { [weak self] pos in
             DispatchQueue.main.async {
-                guard let self, self.activeEngine == .appleMusic else { return }
+                guard let self, self.activeEngine == .appleMusic, !self.isInBackgroundUI else { return }
                 var pos = pos
                 if Date() < self.optimisticPlayUntil { pos.isPlaying = self.optimisticPlaying }
                 self.playback = pos
