@@ -415,15 +415,33 @@ private struct PlaylistTreeList: View {
     @ObservedObject var net: MultipeerService
     let parentID: String?
     let searchText: String
+    /// 외장하드(파일) 플레이리스트도 같은 목록에 합쳐 보이기 위해 연결 상태를 지켜본다
+    @ObservedObject private var fw: FWPlayerClient
+
+    init(app: AppModel, net: MultipeerService, parentID: String?, searchText: String) {
+        self.app = app
+        self.net = net
+        self.parentID = parentID
+        self.searchText = searchText
+        self._fw = ObservedObject(wrappedValue: app.fw)
+    }
+
+    /// 최상위 목록에 합쳐 보일 외장하드 플레이리스트(검색어가 있으면 이름으로 거른다)
+    private var filePlaylists: [FWRemotePlaylist] {
+        guard parentID == nil, fw.isConnected, let all = fw.library?.playlists else { return [] }
+        let q = searchText.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? all : all.filter { $0.name.localizedCaseInsensitiveContains(q) }
+    }
 
     var body: some View {
         LibraryLoadState(app: app, net: net, request: .playlistTree) { list in
             let visible = rows(in: list.items)
-            if visible.isEmpty {
+            if visible.isEmpty && filePlaylists.isEmpty {
                 LibraryPlaceholder(icon: "music.note.list",
                                    text: searchText.isEmpty ? "표시할 플레이리스트가 없습니다." : "검색 결과가 없습니다.")
             } else {
-                List(visible) { item in
+                List {
+                  ForEach(visible) { item in
                     if item.isFolder == true {
                         NavigationLink(value: PlaylistFolderRef(id: item.id, title: item.title)) {
                             LibraryRow(title: item.title,
@@ -437,10 +455,24 @@ private struct PlaylistTreeList: View {
                                        leading: .thumb(id: item.id, store: app.thumbs, placeholder: "music.note.list"))
                         }
                     }
+                  }
+                  if !filePlaylists.isEmpty {
+                      Section("외장하드 플레이리스트") {
+                          ForEach(filePlaylists) { p in
+                              NavigationLink(value: FilesRoute.playlist(id: p.id, title: p.name)) {
+                                  LibraryRow(title: p.name, subtitle: "\(p.tracks.count)곡", leading: .icon("music.note.list"))
+                              }
+                          }
+                      }
+                  }
                 }
                 .listStyle(.plain)
                 .bottomClearance()   // 미니플레이어에 마지막 항목이 가려지지 않게 하단 여유
-                .refreshable { await app.refreshLibrary(.playlistTree) }
+                .refreshable {
+                    await app.refreshLibrary(.playlistTree)
+                    if fw.isConnected { fw.requestLibrary() }
+                }
+                .onAppear { if fw.isConnected, fw.library == nil { fw.requestLibrary() } }
             }
         }
     }
