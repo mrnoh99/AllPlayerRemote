@@ -212,8 +212,6 @@ struct QueueView: View {
                             }
                         } header: {
                             Text("재생 대기열 (\(managedRows.count)곡)")
-                        } footer: {
-                            Text("이 앱에서 시작한 재생과 '다음에 재생'으로 추가한 곡을 보여줍니다. 오른쪽 ≡ 를 끌어 순서를 바꾸고, 왼쪽으로 밀어 지울 수 있습니다. 바꾼 순서는 지금 곡이 끝나 다음 곡으로 넘어갈 때 적용됩니다. Music 앱에서 직접 바꾼 대기열은 반영되지 않습니다.")
                         }
                         }   // if !managedRows.isEmpty
                         PendingChainSection(app: app)
