@@ -517,7 +517,7 @@ struct LibraryCollectionView: View {
     private var hasItems: Bool { !(app.libraryLists[request]?.items.isEmpty ?? true) }
     private var orderKey: String { app.orderKey(ref.category, ref.id) }
     /// 스트리밍(카탈로그) 컬렉션은 순서를 저장하지 않는다(라이브러리 곡만).
-    private var canReorder: Bool { !ref.id.hasPrefix(MusicLibraryProvider.storePrefix) }
+    private var canReorder: Bool { !ref.id.hasPrefix(QueueLogic.storePrefix) }
     private var hasCustomOrder: Bool { app.customOrders[orderKey] != nil }
     private var playOrder: [String]? { app.customOrders[orderKey] }
 
@@ -874,7 +874,7 @@ struct TrackList: View {
         guard np.itemID != nil || np.storeID != nil || np.title != nil else { return nil }
         if let id = np.itemID, items.contains(where: { $0.id == id }) { return id }
         if let sid = np.storeID {
-            let id = MusicLibraryProvider.storePrefix + sid
+            let id = QueueLogic.storePrefix + sid
             if items.contains(where: { $0.id == id }) { return id }
         }
         return items.first { $0.title == np.title }?.id

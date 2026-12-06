@@ -104,9 +104,6 @@ struct AppleMusicHomeView: View {
                         Divider()
                         Button { showDiag = true } label: { Label("연결 진단", systemImage: "stethoscope") }
                         Button { net.rescan() } label: { Label("다시 검색", systemImage: "arrow.clockwise") }
-                        Button(role: .destructive) { app.resetRole() } label: {
-                            Label("역할 변경", systemImage: "arrow.left.arrow.right")
-                        }
                     } label: {
                         Image(systemName: net.isConnected ? "antenna.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
                             .foregroundStyle(net.isConnected ? .green : .secondary)

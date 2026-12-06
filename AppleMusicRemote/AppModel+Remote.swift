@@ -6,15 +6,15 @@ extension AppModel {
 
     // MARK: - 리모컨 낙관적 갱신 (응답을 기다리지 않고 화면부터 바꾼다)
 
-    /// 리모컨에서 연결이 없으면 화면을 바꾸지 않고 토스트로 알린 뒤 false. (플레이어 역할은 항상 true)
+    /// 연결이 없으면 화면을 바꾸지 않고 토스트로 알린 뒤 false.
     func requireConnection() -> Bool {
-        // 외장하드(파일) 재생 중이면 아이패드 PhoneToPad 가 아니라 FWPlayer 와의 연결을 본다
-        if role == .remote, activeEngine == .files {
+        // 외장하드(파일) 재생 중이면 Apple Music 연결이 아니라 파일 재생 연결을 본다
+        if activeEngine == .files {
             if fw.isConnected { return true }
-            showToast("⚠️ 아이패드의 FWPlayer와 연결되어 있지 않아 명령을 보내지 못했습니다")
+            showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않아 명령을 보내지 못했습니다")
             return false
         }
-        guard role == .remote, !multipeer.isConnected else { return true }
+        guard !multipeer.isConnected else { return true }
         showToast("⚠️ 아이패드와 연결되어 있지 않아 명령을 보내지 못했습니다")
         return false
     }
@@ -57,13 +57,7 @@ extension AppModel {
     func requestFavoriteSet(force: Bool = false) {
         guard force || Date().timeIntervalSince(lastFavoriteSetRequest) > 30 else { return }
         lastFavoriteSetRequest = Date()
-        if role == .player {
-            DispatchQueue.global(qos: .utility).async { [weak self] in
-                guard let self else { return }
-                let r = self.library.favoriteSongIDs()
-                DispatchQueue.main.async { self.applyFavoriteSet(Set(r.ids), items: Set(r.items), name: r.name) }
-            }
-        } else if multipeer.isConnected {
+        if multipeer.isConnected {
             multipeer.send(Packet(command: CommandMessage(command: .requestFavoriteSet)))
         }
     }
@@ -124,62 +118,8 @@ extension AppModel {
 
     private func sendFavorite(storeID: String, loved: Bool, title: String?) {
         AppLog.shared.add("즐겨찾기", "요청: \(loved ? "추가" : "해제") — \(title ?? storeID)")
-        if role == .player {   // 아이패드 자신의 화면: 이 기기의 Apple Music 계정으로 직접 처리
-            performSetFavorite(FavoriteRequest(storeID: storeID, loved: loved, title: title), wanted: loved, notifyRemote: false)
-            return
-        }
         multipeer.send(Packet(command: CommandMessage(command: .setFavorite,
                                                       favorite: FavoriteRequest(storeID: storeID, loved: loved, title: title))))
-    }
-
-    /// 플레이어: 지금 즐겨찾기인지 조회해 상태를 갱신하고, 리모컨이 물었다면 알려 준다.
-    func performRequestFavorite(storeID: String, notifyRemote: Bool) {
-        Task { [weak self] in
-            let loved = try? await FavoriteService.isLoved(storeID: storeID)
-            await MainActor.run {
-                guard let self else { return }
-                if let loved { self.favorites[storeID] = loved }
-                if notifyRemote {
-                    self.multipeer.send(Packet(favorite: FavoriteState(storeID: storeID, loved: loved)))
-                }
-            }
-        }
-    }
-
-    /// 플레이어: 이 기기의 Apple Music 계정에서 즐겨찾기를 실제로 바꾸고, 결과(확인·상태)를 리모컨에 알린다.
-    /// 성공하면 요청한 값을 그대로 신뢰한다 — 즐겨찾기 API 로 넣은 별표는 평점 조회에 나타나지 않을 수 있어,
-    /// 다시 읽어 덮어쓰면 별이 도로 꺼져 보인다. 실패하면 원래 상태(평점 기준)를 읽어 되돌린다.
-    func performSetFavorite(_ f: FavoriteRequest, wanted: Bool, notifyRemote: Bool) {
-        Task { [weak self] in
-            var failure: String?
-            var how: String?
-            do {
-                how = try await FavoriteService.setLoved(storeID: f.storeID, loved: wanted)
-            } catch {
-                var detail = ""
-                if case FavoriteService.Failure.all(let d) = error { detail = " — " + d }
-                failure = "즐겨찾기를 바꾸지 못했습니다" + String(detail.prefix(160))
-            }
-            let state: Bool? = failure == nil ? wanted : (try? await FavoriteService.isLoved(storeID: f.storeID))
-            let name = (wanted ? "즐겨찾기에 추가: " : "즐겨찾기에서 해제: ") + (f.title ?? "")
-            await MainActor.run {
-                guard let self else { return }
-                if let state {
-                    self.favorites[f.storeID] = state
-                    self.favoriteOverrideTimes[f.storeID] = Date()
-                }
-                if !notifyRemote {   // 아이패드 자신의 화면: 목록이 동기화되면 확정되도록 다시 확인
-                    for delay in [4.0, 20.0] {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.requestFavoriteSet(force: true) }
-                    }
-                }
-                if notifyRemote {
-                    self.multipeer.send(Packet(ack: AckMessage(command: .setFavorite, ok: failure == nil,
-                                                               message: failure ?? how, title: name)))
-                    self.multipeer.send(Packet(favorite: FavoriteState(storeID: f.storeID, loved: state)))
-                }
-            }
-        }
     }
 
     /// 이 앱이 관리하는 대기열에서 현재 곡 다음 항목
@@ -318,10 +258,6 @@ extension AppModel {
         if let updated = QueueLogic.applying(order: ids, to: appQueue, cur: queueCurrent) { appQueue = updated }
         Haptics.light()
         AppLog.shared.add("대기열", "편집 요청 — 남은 \(ids.count)곡")
-        if role == .player {
-            _ = library.setQueueOrder(ids)
-            return
-        }
         multipeer.send(Packet(command: CommandMessage(command: .setQueueOrder, queueIDs: ids)))
     }
 
@@ -330,13 +266,6 @@ extension AppModel {
         guard requireConnection() else { return }
         let req = SaveQueueRequest(name: name, includeHistory: includeHistory)
         Haptics.light()
-        if role == .player {
-            library.saveQueueAsPlaylist(name: name, includeHistory: includeHistory) { [weak self] saved, total in
-                self?.showToast(saved > 0 ? "플레이리스트로 저장: \(saved)/\(total)곡" : "저장하지 못했습니다")
-                self?.requestLibrary(.playlistTree, force: true)
-            }
-            return
-        }
         multipeer.send(Packet(command: CommandMessage(command: .saveQueue, saveQueue: req)))
     }
 
@@ -350,19 +279,7 @@ extension AppModel {
         }
         Haptics.light()
         AppLog.shared.add("대기열", "모두 지우기 요청")
-        if role == .player {
-            library.clearQueue()
-            return
-        }
         multipeer.send(Packet(command: CommandMessage(command: .clearQueue)))
-    }
-
-    /// 플레이어: 앱이 관리하는 대기열을 리모컨에 전송
-    func sendQueue() {
-        guard role == .player else { return }
-        appQueue = library.managedQueue   // 아이패드 화면의 '다음 곡' 미리보기용
-        appQueueHistory = library.history
-        multipeer.send(Packet(queue: QueueMessage(entries: library.managedQueue, history: library.history)))
     }
 
     // MARK: - 내 순서 (플레이리스트/앨범 곡 순서)
