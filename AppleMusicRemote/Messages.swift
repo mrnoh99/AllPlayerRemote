@@ -457,7 +457,7 @@ extension NowPlayingMessage {
         var lines: [String] = []
         // 외장하드 파일 재생(FWPlayer): FWPlayer 가 알려 준 음원 형식. 아이패드 오디오 세션 값이 아니다.
         if let out = output, out.portType == "FWPlayer" {
-            if let format = out.portName, !format.isEmpty { lines.append("음원 형식(FWPlayer가 알려 준 값): \(format)") }
+            if let format = out.portName, !format.isEmpty { lines.append("음원 형식(AllPlayer가 알려 준 값): \(format)") }
             if let c = catalog?.source, !c.isEmpty { lines.append("곡 정보: \(c)") }
             return lines
         }

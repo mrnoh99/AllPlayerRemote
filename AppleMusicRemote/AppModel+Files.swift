@@ -12,7 +12,7 @@ extension AppModel {
         guard let st = fw.state else { return }
         if st.isPlaying, activeEngine != .files, Date() >= engineGuardUntil {
             activeEngine = .files
-            AppLog.shared.add("엔진", "파일 재생 감지 — 화면을 외장하드(FWPlayer)로 전환")
+            AppLog.shared.add("엔진", "파일 재생 감지 — 화면을 외장하드(AllPlayer)로 전환")
         }
         applyFilesNowPlayingIfActive()
     }
@@ -109,7 +109,7 @@ extension AppModel {
     func playFiles(_ tracks: [FWRemoteQueueTrack], startAt: Int, playlistID: String? = nil) {
         guard !tracks.isEmpty else { return }
         guard fw.isConnected else {
-            showToast("⚠️ 아이패드의 FWPlayer와 연결되어 있지 않습니다. 아이패드에서 FWPlayer를 켜 주세요")
+            showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다. 아이패드에서 AllPlayer를 켜 주세요")
             return
         }
         Haptics.light()
@@ -125,7 +125,7 @@ extension AppModel {
 
     func playFolderFiles(sourceID: String, path: String) {
         guard fw.isConnected else {
-            showToast("⚠️ 아이패드의 FWPlayer와 연결되어 있지 않습니다. 아이패드에서 FWPlayer를 켜 주세요")
+            showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다. 아이패드에서 AllPlayer를 켜 주세요")
             return
         }
         Haptics.light()
@@ -146,7 +146,7 @@ extension AppModel {
             return
         }
         guard fw.isConnected else {
-            showToast("⚠️ 아이패드의 FWPlayer와 연결되어 있지 않습니다")
+            showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다")
             return
         }
         next ? fw.playNext(tracks) : fw.enqueue(tracks)
@@ -157,7 +157,7 @@ extension AppModel {
     /// 파일 곡을 FWPlayer 플레이리스트에 추가
     func addFilesToPlaylist(_ playlist: FWRemotePlaylist, tracks: [FWRemoteQueueTrack]) {
         guard fw.isConnected else {
-            showToast("⚠️ 아이패드의 FWPlayer와 연결되어 있지 않습니다")
+            showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다")
             return
         }
         fw.addToPlaylist(playlist.id, tracks: tracks)
@@ -170,7 +170,7 @@ extension AppModel {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         guard fw.isConnected else {
-            showToast("⚠️ 아이패드의 FWPlayer와 연결되어 있지 않습니다")
+            showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다")
             return
         }
         fw.createPlaylist(name: name, tracks: tracks)

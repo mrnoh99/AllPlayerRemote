@@ -50,7 +50,7 @@ private struct FilesRootScreen: View {
                 HStack(spacing: 10) {
                     Circle().fill(statusColor).frame(width: 9, height: 9)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(fw.isConnected ? "FWPlayer 연결됨" : "FWPlayer")
+                        Text(fw.isConnected ? "AllPlayer 연결됨" : "AllPlayer")
                             .font(.callout.weight(.semibold))
                         Text(fw.status.text + (fw.playerName.map { fw.isConnected ? " — \($0)" : "" } ?? ""))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -77,7 +77,7 @@ private struct FilesRootScreen: View {
                 }
             } footer: {
                 if !fw.isConnected {
-                    Text("아이패드에서 FWPlayer 를 켜 두세요. 처음 연결할 때는 FWPlayer 화면에 나온 PIN 을 입력합니다. 같은 와이파이여야 합니다.")
+                    Text("아이패드에서 AllPlayer 를 켜 두세요. 처음 연결할 때는 AllPlayer 화면에 나온 PIN 을 입력합니다. 같은 와이파이여야 합니다.")
                 }
             }
 
@@ -92,12 +92,12 @@ private struct FilesRootScreen: View {
                     } else if fw.library == nil {
                         HStack { ProgressView(); Text("소스를 불러오는 중…").foregroundStyle(.secondary) }
                     } else {
-                        Text("FWPlayer 에 등록된 음악 소스가 없습니다. 아이패드의 FWPlayer 에서 SMB 공유나 폴더를 추가하세요.")
+                        Text("AllPlayer 에 등록된 음악 소스가 없습니다. 아이패드의 AllPlayer 에서 SMB 공유나 폴더를 추가하세요.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 if let playlists = fw.library?.playlists, !playlists.isEmpty {
-                    Section("FWPlayer 플레이리스트") {
+                    Section("AllPlayer 플레이리스트") {
                         ForEach(playlists) { p in
                             NavigationLink(value: FilesRoute.playlist(id: p.id, title: p.name)) {
                                 LibraryRow(title: p.name, subtitle: "\(p.tracks.count)곡", leading: .icon("music.note.list"))
@@ -114,12 +114,12 @@ private struct FilesRootScreen: View {
         .refreshable { if fw.isConnected { fw.requestLibrary() } else { fw.rescan() } }
         .onAppear { if fw.isConnected { fw.requestLibrary() } }
         .onChange(of: fw.needsPINEntry) { _, needs in if needs { pin = ""; showPIN = true } }
-        .alert("FWPlayer PIN", isPresented: $showPIN) {
+        .alert("AllPlayer PIN", isPresented: $showPIN) {
             TextField("PIN", text: $pin).keyboardType(.numberPad)
             Button("연결") { fw.authenticate(with: pin.trimmingCharacters(in: .whitespaces)) }
             Button("취소", role: .cancel) {}
         } message: {
-            Text(fw.authError ?? "아이패드의 FWPlayer 화면에 표시된 PIN 을 입력하세요.")
+            Text(fw.authError ?? "아이패드의 AllPlayer 화면에 표시된 PIN 을 입력하세요.")
         }
     }
 }
@@ -136,7 +136,7 @@ private struct FilesFolderScreen: View {
     var body: some View {
         Group {
             if !fw.isConnected {
-                LibraryPlaceholder(icon: "externaldrive", text: "FWPlayer 와 연결되면 폴더가 보입니다. (\(fw.status.text))")
+                LibraryPlaceholder(icon: "externaldrive", text: "AllPlayer 와 연결되면 폴더가 보입니다. (\(fw.status.text))")
             } else if let listing = fw.listing(sourceID: sourceID, path: path) {
                 if let error = listing.error, !error.isEmpty {
                     LibraryPlaceholder(icon: "exclamationmark.triangle", text: error)
@@ -307,11 +307,11 @@ private struct FileSongRow<MenuItems: View>: View {
             }
             Button("취소", role: .cancel) {}
         } message: {
-            Text("FWPlayer 에 새 플레이리스트를 만들고 이 곡을 넣습니다.")
+            Text("AllPlayer 에 새 플레이리스트를 만들고 이 곡을 넣습니다.")
         }
     }
 
-    /// "플레이리스트에 추가 ▸" — FWPlayer 의 플레이리스트 목록(즐겨찾기 포함)과 "새 플레이리스트…"
+    /// "플레이리스트에 추가 ▸" — AllPlayer 의 플레이리스트 목록(즐겨찾기 포함)과 "새 플레이리스트…"
     @ViewBuilder
     private func addToPlaylistMenu(_ track: FWRemoteQueueTrack) -> some View {
         Menu {
@@ -415,7 +415,7 @@ private struct FilesPlaylistScreen: View {
                 .listStyle(.plain)
                 .bottomClearance()
             } else {
-                LibraryPlaceholder(icon: "music.note.list", text: "곡이 없거나 FWPlayer 와 연결되어 있지 않습니다.")
+                LibraryPlaceholder(icon: "music.note.list", text: "곡이 없거나 AllPlayer 와 연결되어 있지 않습니다.")
             }
         }
         .navigationTitle(title)
