@@ -603,7 +603,7 @@ final class FWPlayerClient: ObservableObject {
     }
     func enqueue(_ tracks: [FWRemoteQueueTrack]) { send(.enqueue(tracks: tracks)) }
     func playNext(_ tracks: [FWRemoteQueueTrack]) { send(.playNext(tracks: tracks)) }
-    func chainAfterAppleMusic(_ tracks: [FWRemoteQueueTrack]) { send(.chainAfterAppleMusic(tracks: tracks)) }
+    func setChain(_ runs: [FWRemoteChainRun]) { send(.setChain(runs: runs)) }
     func playFolder(sourceID: String, path: String, recursive: Bool = true) {
         send(.playFolder(sourceID: sourceID, path: path, recursive: recursive))
     }

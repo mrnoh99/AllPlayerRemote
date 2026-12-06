@@ -141,7 +141,7 @@ extension AppModel {
     /// 다음에 재생 / 대기열에 추가(파일).
     func queueFiles(_ tracks: [FWRemoteQueueTrack], next: Bool, label: String) {
         // Apple Music 이 재생 중이면 그 대기열이 끝난 뒤에 이어서 재생되도록 '이어서 재생 예정'에 쌓는다(사용자는 구분하지 않는다)
-        if appleMusicIsPlayingNow {
+        if appleMusicIsPlayingNow, fw.isConnected {
             addPending(tracks.map { PendingItem(file: $0) }, next: next, label: label)
             return
         }
