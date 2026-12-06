@@ -95,8 +95,8 @@ extension AppModel {
     /// 리모컨: 지금 엔진에 맞게 아이패드 PhoneToPad 의 무음 오디오(백그라운드 유지)를 끄거나 켠다.
     /// 외장하드(FWPlayer) 재생 중에는 끈다 — 켜 두면 아이패드 출력이 44.1 kHz 에 묶여 하이레조를 못 낸다.
     func sendKeepAliveSuspension() {
-        guard role == .remote, multipeer.isConnected else { return }
-        multipeer.send(Packet(command: CommandMessage(command: .suspendKeepAlive, suspend: activeEngine == .files)))
+        // AllPlayer 는 한 앱이 파일·Apple Music 을 모두 맡아 무음 오디오를 스스로 조절한다 — 더 보낼 필요가 없다.
+        return
     }
 
     /// Apple Music 재생을 시작하기 전: 파일 재생 중이면 FWPlayer 를 멈추고 화면을 Apple Music 으로 되돌린다.
