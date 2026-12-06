@@ -16,6 +16,8 @@ struct QueueView: View {
     @State private var pickerSong: LibraryItem?
     /// 전체 삭제 확인
     @State private var confirmClear = false
+    @State private var selecting = false
+    @State private var selected: Set<String> = []
     /// 플레이리스트로 저장 시트
     @State private var showSave = false
     /// 손잡이를 끄는 중인 행 번호와 세로 이동량. GestureState 라서 끌기가 끝나거나 취소되면(목록이 갱신돼 행이 다시 만들어진 경우 포함) 저절로 원래대로 돌아온다.
@@ -119,7 +121,11 @@ struct QueueView: View {
                 .padding(.bottom, 6)
                 .disabled(items.isEmpty)
 
-                if !managedRows.isEmpty || !app.appQueueHistory.isEmpty || !app.pendingChain.isEmpty {
+                if selecting {
+                    QueueSelectionPanel(sections: selectSections, selected: $selected, tint: app.themeAccent,
+                                        onDelete: deleteSelected,
+                                        onCancel: { selecting = false; selected = [] })
+                } else if !managedRows.isEmpty || !app.appQueueHistory.isEmpty || !app.pendingChain.isEmpty {
                     ScrollViewReader { proxy in
                     List {
                         // 이미 재생한 곡: 현재 곡 위에 오래된 것부터 보여 준다
@@ -257,7 +263,12 @@ struct QueueView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if managedRows.count > 1 || !app.pendingChain.isEmpty {
+                        Button(selecting ? "선택 끝" : "선택") { selecting.toggle(); selected = [] }
+                    }
+                    Button("닫기") { dismiss() }
+                }
                 if !managedRows.isEmpty || !app.appQueueHistory.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
                         Menu {
@@ -292,6 +303,33 @@ struct QueueView: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    // MARK: 여러 곡 선택 삭제
+
+    private var selectSections: [QueueSelectSection] {
+        var out: [QueueSelectSection] = []
+        // 맨 앞(0번)은 지금 재생 중인 곡이라 고르지 못한다
+        if managedRows.count > 1 {
+            out.append(QueueSelectSection(id: "upcoming", title: "재생 대기열 (\(managedRows.count - 1)곡)",
+                items: managedRows.enumerated().dropFirst().map { QueueSelectItem(id: "q-\($0.offset)", title: $0.element.title, subtitle: $0.element.artist) }))
+        }
+        if let p = app.pendingSelectSection { out.append(p) }
+        return out
+    }
+
+    private func deleteSelected() {
+        let drop = Set(selected.compactMap { $0.hasPrefix("q-") ? Int($0.dropFirst(2)) : nil }.filter { $0 >= 1 })
+        if !drop.isEmpty {
+            let keep = managedRows.enumerated().filter { !drop.contains($0.offset) }.map(\.element.id)
+            app.editQueue(keep)
+        }
+        let pids = Set(selected.compactMap { $0.hasPrefix("p-") ? UUID(uuidString: String($0.dropFirst(2))) : nil })
+        app.removePending(ids: pids)
+        app.showToast("\(drop.count + pids.count)곡을 대기열에서 뺐습니다")
+        Haptics.success()
+        selected = []
+        selecting = false
     }
 
     private func toggle(title: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {

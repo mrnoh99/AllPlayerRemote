@@ -104,8 +104,11 @@ struct SongLibraryList: View {
                       totalCount: list.totalCount, showIndex: sort == .title,   // 가나다 색인은 제목순일 때만
                       onRefresh: { await app.refreshLibrary(request) }) { item in
                 // 고른 정렬 순서 그대로 큐를 만들어 그 곡부터 재생
-                app.playLibrary(PlayLibraryRequest(category: category, collectionID: "all", itemID: item.id,
-                                                   sort: sort == .title ? nil : sort))
+                // 듣던 대기열이 있으면 지우지 않고 이 곡만 맨 앞에 끼워 넣는다
+                app.playNow(item, fromHere: {
+                    app.playLibrary(PlayLibraryRequest(category: category, collectionID: "all", itemID: item.id,
+                                                       sort: sort == .title ? nil : sort))
+                })
             }
             .equatable()
         }

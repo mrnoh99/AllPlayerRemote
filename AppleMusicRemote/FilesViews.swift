@@ -158,8 +158,16 @@ private struct FilesFolderScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { app.playFolderFiles(sourceID: sourceID, path: path) } label: {
-                        Label("이 폴더 전체 재생", systemImage: "play.fill")
+                    let direct = fw.listing(sourceID: sourceID, path: path).map { FWMapping.audioTracks(in: $0) } ?? []
+                    let name = title.isEmpty ? "폴더" : title
+                    Button { app.placeFolder(sourceID: sourceID, path: path, directTracks: direct, .now, label: name) } label: {
+                        Label("이 폴더 전체 지금 재생", systemImage: "play.fill")
+                    }
+                    Button { app.placeFolder(sourceID: sourceID, path: path, directTracks: direct, .next, label: name) } label: {
+                        Label("이 폴더 전체 다음에 재생", systemImage: "text.line.first.and.arrowtriangle.forward")
+                    }
+                    Button { app.placeFolder(sourceID: sourceID, path: path, directTracks: direct, .later, label: name) } label: {
+                        Label("이 폴더 전체 대기열에 추가", systemImage: "text.line.last.and.arrowtriangle.forward")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -353,9 +361,9 @@ private struct FileTrackRow: View {
                     subtitle: item.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) },
                     art: isCurrent ? fw.currentTrack.flatMap { fw.artworkByTrack[$0.id] } : nil,
                     isCurrent: isCurrent,
-                    onTap: { app.playFiles(folderTracks, startAt: index) }) {   // 탭: 이 폴더에서 이 곡부터 재생
+                    onTap: { app.playFilesFrom(folderTracks, startAt: index) }) {   // 탭: 이 폴더에서 이 곡부터(듣던 대기열은 지우지 않고 뒤로 민다)
             Button { app.playFilesNow([track]) } label: { Label("지금 재생", systemImage: "play.fill") }
-            Button { app.playFiles(folderTracks, startAt: index) } label: { Label("여기부터 재생", systemImage: "play.circle") }
+            Button { app.playFilesFrom(folderTracks, startAt: index) } label: { Label("여기부터 재생", systemImage: "play.circle") }
             Button { app.queueFiles([track], next: true, label: track.title) } label: {
                 Label("다음에 재생", systemImage: "text.line.first.and.arrowtriangle.forward")
             }
@@ -398,9 +406,9 @@ private struct FilesPlaylistScreen: View {
                         FileSongRow(app: app, fw: fw, track: t, title: t.title,
                                     art: isCurrent ? fw.currentTrack.flatMap { fw.artworkByTrack[$0.id] } : nil,
                                     isCurrent: isCurrent,
-                                    onTap: { app.playFiles(playlist.tracks, startAt: i, playlistID: playlistID) }) {
+                                    onTap: { app.playFilesFrom(playlist.tracks, startAt: i, playlistID: playlistID) }) {
                             Button { app.playFilesNow([t]) } label: { Label("지금 재생", systemImage: "play.fill") }
-                            Button { app.playFiles(playlist.tracks, startAt: i, playlistID: playlistID) } label: {
+                            Button { app.playFilesFrom(playlist.tracks, startAt: i, playlistID: playlistID) } label: {
                                 Label("여기부터 재생", systemImage: "play.circle")
                             }
                             Button { app.queueFiles([t], next: true, label: t.title) } label: {
@@ -420,6 +428,23 @@ private struct FilesPlaylistScreen: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    let tracks = playlist?.tracks ?? []
+                    Button { app.placeFiles(tracks, .now, label: title) } label: {
+                        Label("전체 지금 재생", systemImage: "play.fill")
+                    }
+                    Button { app.placeFiles(tracks, .next, label: title) } label: {
+                        Label("전체 다음에 재생", systemImage: "text.line.first.and.arrowtriangle.forward")
+                    }
+                    Button { app.placeFiles(tracks, .later, label: title) } label: {
+                        Label("전체 대기열에 추가", systemImage: "text.line.last.and.arrowtriangle.forward")
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .disabled(!fw.isConnected || (playlist?.tracks.isEmpty ?? true))
+            }
+        }
     }
 }
 
@@ -444,6 +469,8 @@ struct FilesQueueView: View {
     @ObservedObject var fw: FWPlayerClient
     @Environment(\.dismiss) private var dismiss
     @State private var confirmClear = false
+    @State private var selecting = false
+    @State private var selected: Set<String> = []
     @GestureState private var drag: FilesDragInfo?
     @State private var rowHeight: CGFloat = 56
 
@@ -463,6 +490,10 @@ struct FilesQueueView: View {
                 controls
                 if queue.isEmpty && app.pendingChain.isEmpty {
                     LibraryPlaceholder(icon: "music.note.list", text: "파일 재생 대기열이 비어 있습니다. 보관함의 외장하드에서 곡을 고르세요.")
+                } else if selecting {
+                    QueueSelectionPanel(sections: selectSections, selected: $selected, tint: app.themeAccent,
+                                        onDelete: deleteSelected,
+                                        onCancel: { selecting = false; selected = [] })
                 } else {
                     ScrollViewReader { proxy in
                         List {
@@ -499,7 +530,12 @@ struct FilesQueueView: View {
             .navigationTitle("재생 대기열")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !(queue.isEmpty && app.pendingChain.isEmpty) {
+                        Button(selecting ? "선택 끝" : "선택") { selecting.toggle(); selected = [] }
+                    }
+                    Button("닫기") { dismiss() }
+                }
                 if !queue.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("모두 지우기", role: .destructive) { confirmClear = true }
@@ -512,6 +548,37 @@ struct FilesQueueView: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    // MARK: 여러 곡 선택 삭제
+
+    private var selectSections: [QueueSelectSection] {
+        var out: [QueueSelectSection] = []
+        let played = hasCurrent ? Array(0..<cur) : []
+        if !played.isEmpty {
+            out.append(QueueSelectSection(id: "played", title: "재생한 곡 (\(played.count)곡)",
+                items: played.map { QueueSelectItem(id: "f-\($0)", title: queue[$0].title, subtitle: queue[$0].artistLine ?? queue[$0].album) }))
+        }
+        // 지금 재생 중인 곡은 고르지 못한다(지우면 재생이 끊긴다)
+        let from = hasCurrent ? cur + 1 : 0
+        if from < queue.count {
+            out.append(QueueSelectSection(id: "upcoming", title: "재생 대기열 (\(queue.count - from)곡)",
+                items: (from..<queue.count).map { QueueSelectItem(id: "f-\($0)", title: queue[$0].title, subtitle: queue[$0].artistLine ?? queue[$0].album) }))
+        }
+        if let p = app.pendingSelectSection { out.append(p) }
+        return out
+    }
+
+    private func deleteSelected() {
+        let indices = selected.compactMap { $0.hasPrefix("f-") ? Int($0.dropFirst(2)) : nil }
+            .filter { queue.indices.contains($0) && !(hasCurrent && $0 == cur) }.sorted()
+        if !indices.isEmpty { fw.removeFromQueue(at: indices) }
+        let pids = Set(selected.compactMap { $0.hasPrefix("p-") ? UUID(uuidString: String($0.dropFirst(2))) : nil })
+        app.removePending(ids: pids)
+        app.showToast("\(indices.count + pids.count)곡을 대기열에서 뺐습니다")
+        Haptics.success()
+        selected = []
+        selecting = false
     }
 
     // MARK: 위쪽 조작(PhoneToPad 대기열 화면과 같은 구성)

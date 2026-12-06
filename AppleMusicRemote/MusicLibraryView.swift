@@ -553,7 +553,25 @@ struct LibraryCollectionView: View {
     private var hasCustomOrder: Bool { app.customOrders[orderKey] != nil }
     private var playOrder: [String]? { app.customOrders[orderKey] }
 
+    /// 화면에 보이는 순서 그대로의 곡들(전부 받아졌을 때만). 폴더·일부만 받은 목록이면 nil.
+    private func loadedEntries() -> [QueueEntry]? {
+        guard let list = app.libraryLists[request], !list.items.isEmpty, list.items.count >= list.totalCount else { return nil }
+        let items = app.ordered(list.items, key: orderKey)
+        guard !items.contains(where: { $0.isFolder == true }) else { return nil }
+        return items.map { app.queueEntry($0) }
+    }
+
     private func play(itemID: String? = nil, shuffle: Bool? = nil) {
+        // 듣던 대기열이 있으면 지우지 않고 이 목록을 맨 앞에 끼워 넣는다(듣던 곡·남은 곡은 뒤로)
+        if app.hasPlayingQueue, var entries = loadedEntries() {
+            if let itemID, let start = entries.firstIndex(where: { $0.id == itemID }) {
+                entries = Array(entries[start...])
+            } else if shuffle == true {
+                entries.shuffle()
+            }
+            app.playEntriesNow(entries)
+            return
+        }
         app.playLibrary(PlayLibraryRequest(category: ref.category, collectionID: ref.id,
                                            itemID: itemID, shuffle: shuffle, orderedIDs: playOrder, sort: sort))
     }
@@ -614,6 +632,20 @@ struct LibraryCollectionView: View {
                             .accessibilityLabel("정렬")
                             .disabled(!hasItems)
                     }
+                    Menu {
+                        let entries = loadedEntries() ?? []
+                        Button { app.placeEntries(entries, .now, label: ref.title) } label: {
+                            Label("전체 지금 재생", systemImage: "play.fill")
+                        }
+                        Button { app.placeEntries(entries, .next, label: ref.title) } label: {
+                            Label("전체 다음에 재생", systemImage: "text.line.first.and.arrowtriangle.forward")
+                        }
+                        Button { app.placeEntries(entries, .later, label: ref.title) } label: {
+                            Label("전체 대기열에 추가", systemImage: "text.line.last.and.arrowtriangle.forward")
+                        }
+                    } label: { Image(systemName: "text.badge.plus") }
+                        .accessibilityLabel("전체를 대기열에 넣기")
+                        .disabled(!net.isConnected || loadedEntries() == nil)
                     Button { showQueue = true } label: { Image(systemName: "list.bullet") }
                         .accessibilityLabel("재생 대기열")
                         .disabled(!net.isConnected || !hasItems)

@@ -234,7 +234,8 @@ enum FWRemoteCommand: Codable, Hashable {
     /// Move the tracks at `from` (zero-based) to before index `to`.
     case moveQueue(from: [Int], to: Int)
     /// Play every audio file under a folder, optionally including subfolders.
-    case playFolder(sourceID: String, path: String, recursive: Bool)
+    /// placement: nil 은 예전처럼 교체, "now"(맨 앞·듣던 곡은 뒤로) / "next"(지금 곡 다음) / "later"(맨 뒤). 대기열은 지우지 않는다.
+    case playFolder(sourceID: String, path: String, recursive: Bool, placement: String? = nil)
     /// Create a new playlist named `name` (empty names become "New Playlist"),
     /// optionally seeded with `tracks`.
     case createPlaylist(name: String, tracks: [FWRemoteQueueTrack])

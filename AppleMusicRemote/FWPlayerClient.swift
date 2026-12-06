@@ -629,8 +629,8 @@ final class FWPlayerClient: ObservableObject {
     func enqueue(_ tracks: [FWRemoteQueueTrack]) { send(.enqueue(tracks: tracks)) }
     func playNext(_ tracks: [FWRemoteQueueTrack]) { send(.playNext(tracks: tracks)) }
     func setChain(_ runs: [FWRemoteChainRun]) { send(.setChain(runs: runs)) }
-    func playFolder(sourceID: String, path: String, recursive: Bool = true) {
-        send(.playFolder(sourceID: sourceID, path: path, recursive: recursive))
+    func playFolder(sourceID: String, path: String, recursive: Bool = true, placement: String? = nil) {
+        send(.playFolder(sourceID: sourceID, path: path, recursive: recursive, placement: placement))
     }
     func removeFromQueue(at indices: [Int]) { send(.removeFromQueue(at: indices)) }
     func moveQueue(from indices: [Int], to destination: Int) { send(.moveQueue(from: indices, to: destination)) }
