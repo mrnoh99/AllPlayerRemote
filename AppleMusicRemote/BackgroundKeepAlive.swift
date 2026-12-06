@@ -8,6 +8,37 @@ final class BackgroundKeepAlive {
     private static let key = "backgroundKeepAlive.v1"
 
     private var player: AVAudioPlayer?
+    private var observing = false
+
+    /// 끼어들기(전화·Siri·다른 앱 소리)나 미디어 서비스 재설정으로 무음 재생이 멈춘 채 남으면 iOS 가 앱을 곧 멈춘다.
+    /// 그때를 알아채 다시 켜고, 주기 점검(`ensureRunning`)으로도 되살린다.
+    private func observeOnce() {
+        guard !observing else { return }
+        observing = true
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            if raw == AVAudioSession.InterruptionType.ended.rawValue { self?.ensureRunning() }
+        }
+        nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.player = nil
+            self?.ensureRunning()
+        }
+    }
+
+    /// 켜져 있어야 하는데 멈췄다면 세션을 다시 활성화하고 재생한다(백그라운드 점검용).
+    func ensureRunning() {
+        guard Self.isEnabled() else { return }
+        if player == nil { start(); return }
+        if player?.isPlaying == false {
+            try? AVAudioSession.sharedInstance().setActive(true)
+            if player?.play() != true {
+                player = nil
+                start()
+            }
+            AppLog.shared.add("백그라운드", "무음 오디오가 멈춰 있어 다시 켬")
+        }
+    }
 
     /// 사용자가 정한 값. 없으면 기본값(켜짐).
     static var stored: Bool? {
@@ -32,9 +63,10 @@ final class BackgroundKeepAlive {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try session.setActive(true)
+            observeOnce()
             let p = try AVAudioPlayer(data: Self.silentWAV())
             p.numberOfLoops = -1
-            p.volume = 0
+            p.volume = 1   // 데이터가 무음이라 소리는 나지 않는다. 볼륨 0 은 iOS 가 '재생 안 함'으로 보고 앱을 멈출 수 있다
             p.prepareToPlay()
             p.play()
             player = p
