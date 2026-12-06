@@ -9,7 +9,7 @@ extension AppModel {
 
     /// FWPlayer 상태가 바뀌었을 때. 파일 쪽이 실제로 재생 중이면(아이패드에서 직접 시작한 경우 포함) 화면을 파일로 전환한다.
     func fwStateChanged() {
-        guard role == .remote, let st = fw.state else { return }
+        guard let st = fw.state else { return }
         if st.isPlaying, activeEngine != .files, Date() >= engineGuardUntil {
             activeEngine = .files
             AppLog.shared.add("엔진", "파일 재생 감지 — 화면을 외장하드(FWPlayer)로 전환")
@@ -19,7 +19,7 @@ extension AppModel {
 
     /// 파일 재생 중일 때 FWPlayer 의 곡·위치를 지금 곡 정보로 넣는다.
     func applyFilesNowPlayingIfActive() {
-        guard role == .remote, activeEngine == .files, let st = fw.state,
+        guard activeEngine == .files, let st = fw.state,
               let index = st.currentIndex, st.queue.indices.contains(index) else { return }
         let track = st.queue[index]
         guard var np = FWMapping.nowPlaying(from: st, artwork: fw.artworkByTrack[track.id],
@@ -92,16 +92,9 @@ extension AppModel {
         return switched
     }
 
-    /// 리모컨: 지금 엔진에 맞게 아이패드 PhoneToPad 의 무음 오디오(백그라운드 유지)를 끄거나 켠다.
-    /// 외장하드(FWPlayer) 재생 중에는 끈다 — 켜 두면 아이패드 출력이 44.1 kHz 에 묶여 하이레조를 못 낸다.
-    func sendKeepAliveSuspension() {
-        // AllPlayer 는 한 앱이 파일·Apple Music 을 모두 맡아 무음 오디오를 스스로 조절한다 — 더 보낼 필요가 없다.
-        return
-    }
-
     /// Apple Music 재생을 시작하기 전: 파일 재생 중이면 FWPlayer 를 멈추고 화면을 Apple Music 으로 되돌린다.
     func prepareAppleMusicEngine() {
-        guard role == .remote, activeEngine == .files else { return }
+        guard activeEngine == .files else { return }
         engineGuardUntil = Date().addingTimeInterval(3)
         if fw.isConnected, fw.isPlaying {
             fw.pause()
@@ -178,29 +171,5 @@ extension AppModel {
         fw.createPlaylist(name: name, tracks: tracks)
         showToast("새 플레이리스트: \(name)")
         Haptics.success()
-    }
-
-    // MARK: - 아이패드(플레이어): 같은 기기의 FWPlayer 지켜보기
-
-    /// FWPlayer 의 고정 PIN(FWPlayer RemoteControlServer.fixedPIN 과 같다). 같은 기기에서 지켜볼 때만 자동 인증에 쓴다.
-    private static let fwFixedPIN = "4822"
-
-    /// 아이패드에서 PhoneToPad 가 같은 기기의 FWPlayer 에 붙어 재생·로딩 상태만 지켜본다.
-    /// FWPlayer 를 직접 눌러도 무음 오디오(백그라운드 유지)가 출력 샘플레이트를 붙잡지 않게 하려는 것이다.
-    func startFilesMonitor() {
-        guard role == .player else { return }
-        fw.monitorPlayerName = UIDevice.current.name
-        fw.autoPIN = Self.fwFixedPIN
-        fw.start()
-    }
-
-    /// 같은 기기의 FWPlayer 가 곡을 불러오거나 재생하는 중이면 무음 오디오를 쉬고, 멈추면 다시 켠다.
-    func updateFilesBusy() {
-        guard role == .player else { return }
-        let busy = fw.isConnected && (fw.state.map { $0.isPlaying || $0.isLoading } ?? false)
-        guard BackgroundKeepAlive.fileBusy != busy else { return }
-        BackgroundKeepAlive.fileBusy = busy
-        BackgroundKeepAlive.shared.apply(enabled: BackgroundKeepAlive.isEnabled(isRemote: false))
-        AppLog.shared.add("백그라운드", busy ? "같은 기기의 FWPlayer 재생 감지 — 무음 오디오 유지를 잠시 끔" : "FWPlayer 재생 끝 — 무음 오디오 유지를 다시 켬")
     }
 }

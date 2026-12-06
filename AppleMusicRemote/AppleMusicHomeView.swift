@@ -30,6 +30,14 @@ struct AppleMusicHomeView: View {
     @State private var lastLoadedAt: Date?
     @State private var searchTask: Task<Void, Never>?
     @State private var selectedPlaylist: Playlist?
+    /// 검색 탭의 범위: Apple Music 카탈로그 / 아이패드 외장하드(파일)
+    @State private var scope: SearchScope = .appleMusic
+
+    private enum SearchScope: String, CaseIterable, Identifiable {
+        case appleMusic = "Apple Music"
+        case files = "외장하드"
+        var id: String { rawValue }
+    }
 
     @Environment(\.openURL) private var openURL
 
@@ -44,7 +52,9 @@ struct AppleMusicHomeView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if auth != .authorized {
+                if mode == .search, scope == .files {
+                    FilesSearchView(app: app, fw: app.fw, query: searchText)
+                } else if auth != .authorized {
                     authPrompt
                 } else if loading && sections.isEmpty {
                     VStack(spacing: 10) {
@@ -86,6 +96,15 @@ struct AppleMusicHomeView: View {
                     .refreshable { await loadHome() }
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if mode == .search {
+                    Picker("범위", selection: $scope) {
+                        ForEach(SearchScope.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16).padding(.vertical, 6)
+                }
+            }
             .navigationTitle(mode.title)
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showDiag) { DiagnosticsView(app: app, net: net) }
@@ -104,9 +123,6 @@ struct AppleMusicHomeView: View {
                         Divider()
                         Button { showDiag = true } label: { Label("연결 진단", systemImage: "stethoscope") }
                         Button { net.rescan() } label: { Label("다시 검색", systemImage: "arrow.clockwise") }
-                        Button(role: .destructive) { app.resetRole() } label: {
-                            Label("역할 변경", systemImage: "arrow.left.arrow.right")
-                        }
                     } label: {
                         Image(systemName: net.isConnected ? "antenna.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
                             .foregroundStyle(net.isConnected ? .green : .secondary)

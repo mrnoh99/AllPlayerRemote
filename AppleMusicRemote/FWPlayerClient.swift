@@ -51,6 +51,8 @@ final class FWPlayerClient: ObservableObject {
     var onPlayerError: ((String) -> Void)?
     @Published private(set) var library: FWRemoteLibrary?
     @Published private(set) var listings: [String: FWRemoteListing] = [:]
+    /// 마지막 이름 검색 결과(외장하드 곡·폴더)
+    @Published private(set) var searchResults: FWRemoteSearchResults?
     /// 곡별 앨범아트(JPEG). 플레이어가 상태와 따로 보내 준다.
     @Published private(set) var artworkByTrack: [String: Data] = [:]
     @Published private(set) var catalogByTrack: [String: FWRemoteCatalogInfo] = [:]
@@ -114,8 +116,9 @@ final class FWPlayerClient: ObservableObject {
     private func startBrowser() {
         guard started, browser == nil else { return }
         let params = NWParameters()
-        // PhoneToPad 의 LAN 연결과 같게: 같은 공유기 경로만 쓴다. AWDL 을 타면 주소 확인이 느리고 들쭉날쭉하다.
-        params.includePeerToPeer = false
+        // 원래 FWPlayerRemote 와 같게 P2P(AWDL) 경로도 찾는다: Mac 의 AllPlayer 처럼 네트워크가 다른 기기도 찾아야 한다.
+        // 같은 공유기에서는 지난번 IPv4 주소로 먼저 붙으므로(connect) 느려지지 않는다. 연결 자체의 매개변수는 그대로다.
+        params.includePeerToPeer = true
         let browser = NWBrowser(for: .bonjour(type: fwRemoteServiceType, domain: nil), using: params)
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             let found = results.compactMap { r -> FWDiscoveredPlayer? in
@@ -515,7 +518,10 @@ final class FWPlayerClient: ObservableObject {
             guard status == .connected else { return }
             if catalogByTrack.count > 32 { catalogByTrack.removeAll() }
             catalogByTrack[info.trackID] = info
-        case .searchResults, .command:
+        case .searchResults(let r):
+            guard status == .connected else { return }
+            searchResults = r
+        case .command:
             break
         }
     }
@@ -544,6 +550,9 @@ final class FWPlayerClient: ObservableObject {
     func setVolume(_ volume: Double) { send(.setVolume(volume: min(max(0, volume), 1))) }
     func requestState() { send(.requestState) }
     func requestLibrary() { send(.requestLibrary) }
+    /// 모든 소스에서 폴더·파일 이름으로 찾는다. 결과는 `searchResults` 로 온다.
+    func search(_ query: String) { send(.search(query: query)) }
+    func clearSearch() { searchResults = nil }
 
     func browse(sourceID: String, path: String) {
         listings.removeValue(forKey: Self.key(sourceID, path))

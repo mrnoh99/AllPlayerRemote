@@ -29,17 +29,17 @@ struct DiagnosticsView: View {
                             BackgroundKeepAlive.shared.apply(enabled: on)
                         }
                 } header: { Text("백그라운드") } footer: {
-                    Text("무음 오디오로 앱이 멈추지 않게 합니다(다른 앱 소리와 섞임). 아이폰(리모컨)은 켜 두어도 안전합니다. 아이패드(플레이어)는 DAC 샘플레이트에 영향을 줄 수 있어 기본 꺼짐 — 화면 분할이 가장 안정적입니다.")
+                    Text("무음 오디오로 앱이 멈추지 않게 합니다(다른 앱 소리와 섞임). 아이폰(리모컨)은 소리 경로가 아니라 켜 두어도 안전합니다.")
                 }
 
                 Section("앱 정보") {
-                    row("이 기기", "v\(AppInfo.version) (\(AppInfo.build)) · \(app.role == .player ? "플레이어" : "리모컨")")
+                    row("이 기기", "v\(AppInfo.version) (\(AppInfo.build)) · 리모컨")
                     if let peer = net.peerBuild {
-                        row("상대 기기 빌드", peer == AppInfo.build ? "\(peer) (같음)" : "\(peer) — 이 기기와 다름, 같은 빌드로 맞추세요")
+                        row("아이패드 앱 빌드", peer)
                     } else if net.isConnected {
-                        row("상대 기기 빌드", "확인 중…")
+                        row("아이패드 앱 빌드", "확인 중…")
                     }
-                    if app.role == .remote && net.isConnected {
+                    if net.isConnected {
                         Button("상대 기기(아이패드) 로그 가져오기") { app.sendCommand(.requestLog) }
                     }
                 }
@@ -98,7 +98,7 @@ struct DiagnosticsView: View {
             }
             .navigationTitle("연결 진단")
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear { keepAlive = BackgroundKeepAlive.isEnabled(isRemote: app.role == .remote) }
+            .onAppear { keepAlive = BackgroundKeepAlive.isEnabled() }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } } }
         }
     }
