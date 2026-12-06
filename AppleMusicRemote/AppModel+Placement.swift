@@ -71,6 +71,11 @@ extension AppModel {
             playFolderFiles(sourceID: sourceID, path: path)
             return
         }
+        // 예약 목록이 있으면 '맨 뒤'는 그 목록의 끝이므로, 폴더 직속 곡을 예약 목록 끝에 붙인다
+        if placement == .later, !pendingChain.isEmpty, !directTracks.isEmpty {
+            queueFiles(directTracks, next: false, label: label)
+            return
+        }
         Haptics.light()
         fw.playFolder(sourceID: sourceID, path: path, placement: placement.rawValue)
         if placement == .now { withAnimation { showNowPlaying = true } }
@@ -105,7 +110,7 @@ extension AppModel {
     /// 곡 여러 개를 다음에 재생 / 맨 뒤에 추가. 아이패드에는 곡 하나씩 보내되, '다음'은 순서가 유지되도록 거꾸로 보낸다.
     func enqueueEntries(_ entries: [QueueEntry], next: Bool, label: String) {
         guard !entries.isEmpty else { return }
-        if filesArePlayingNow {
+        if filesArePlayingNow || (!next && !pendingChain.isEmpty) {
             addPending(entries.map { PendingItem(entry: $0) }, next: next, label: label)
             return
         }
