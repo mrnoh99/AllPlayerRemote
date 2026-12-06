@@ -36,9 +36,7 @@ final class AppModel: ObservableObject {
     /// 리모컨 측에서 표시할, 플레이어가 보내온 현재 곡 정보
     @Published var nowPlaying: NowPlayingMessage?
     /// 지금 재생을 맡은 엔진. 재생 화면·미니 플레이어는 이쪽의 정보를 보여 주고 버튼도 이쪽으로 간다.
-    @Published var activeEngine: PlaybackEngine = .appleMusic {
-        didSet { if oldValue != activeEngine { activeEngineChangedForChain() } }
-    }
+    @Published var activeEngine: PlaybackEngine = .appleMusic
     /// 지금 재생 중인 엔진과 다른 엔진의 곡을 대기열에 더하면 여기에 쌓인다(그 엔진의 대기열이 끝나면 이어서 재생).
     @Published var pendingChain: [PendingItem] = []
     /// 아이패드의 FWPlayer(외장하드 파일 재생)와의 연결
@@ -379,6 +377,12 @@ final class AppModel: ObservableObject {
         fw.$state
             .sink { [weak self] _ in DispatchQueue.main.async { self?.fwStateChanged() } }
             .store(in: &cancellables)
+        // 예정 목록은 아이패드가 소유한다: 아이패드가 보낸 목록을 그대로 화면에 반영한다
+        fw.$chain
+            .sink { [weak self] items in
+                DispatchQueue.main.async { self?.pendingChain = items.map(PendingItem.init(item:)) }
+            }
+            .store(in: &cancellables)
         fw.$artworkByTrack
             .dropFirst()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.applyFilesNowPlayingIfActive() } }
@@ -513,16 +517,11 @@ final class AppModel: ObservableObject {
     /// 비어 있어서, 그걸로 판단하면 대기열을 덮어쓰게 됐다. 순서를 아는지 모르는지는 아이패드가 정한다.
     /// 아무것도 재생 중이 아니면 예전처럼 fromHere(목록에서 그 곡부터 끝까지 재생)를 실행한다.
     func playNow(_ item: LibraryItem, fromHere: () -> Void) {
-        // 파일이 재생 중이면 그 곡들을 예정 목록 맨 앞으로 옮기고 이 곡을 재생한다(파일 대기열이 지워지지 않는다)
-        if activeEngine == .files, stashPlayingQueueForPlayNow() {
-            playEntries([queueEntry(item)])
-            return
-        }
-        guard hasCurrentTrack else {
+        guard hasPlayingQueue else {
             fromHere()
             return
         }
-        playLibrary(PlayLibraryRequest(category: .songLibrary, queue: [queueEntry(item)], keepQueue: true))
+        playEntriesNow([queueEntry(item)])
     }
 
     /// 재생한 곡 목록의 index 번째 곡부터 가장 최근 곡까지를 대기열 맨 앞에 넣어 다시 재생한다.
@@ -542,7 +541,12 @@ final class AppModel: ObservableObject {
     func playLibrary(_ request: PlayLibraryRequest, showNowPlaying: Bool = true) {
         prepareAppleMusicEngine()
         multipeer.send(Packet(command: CommandMessage(command: .playLibrary, play: request)))
-        // 새 곡 정보가 올 때까지 이전 곡이 그대로 보이지 않도록 '재생 준비 중' 으로 표시한다.
+        markAwaitingPlayback()
+        if showNowPlaying { withAnimation { self.showNowPlaying = true } }
+    }
+
+    /// 새 곡 정보가 올 때까지 이전 곡이 그대로 보이지 않도록 '재생 준비 중' 으로 표시한다.
+    func markAwaitingPlayback() {
         awaitingPlayback = true
         awaitingFromTitle = nowPlaying?.title
         let token = UUID()
@@ -552,7 +556,6 @@ final class AppModel: ObservableObject {
             guard let self, self.awaitingToken == token else { return }
             self.awaitingPlayback = false
         }
-        if showNowPlaying { withAnimation { self.showNowPlaying = true } }
     }
 
     /// 리모컨에서 보간한 현재 경과 시간(초) — 재생 중이면 받은 시점부터 흐른 시간을 더함

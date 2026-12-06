@@ -124,25 +124,19 @@ extension AppModel {
     }
 
     /// 파일 곡을 '지금 재생': 재생 중인 대기열을 지우지 않고 새 곡을 맨 앞(지금 곡 자리)에 넣는다.
-    /// 듣던 곡과 남은 곡은 그 뒤로 밀려 이어지고, 지난 곡 기록은 그대로 둔다.
-    /// Apple Music 이 재생 중이면 그 곡들을 '이어서 재생 예정' 맨 앞으로 옮긴 뒤 재생한다.
+    /// 듣던 곡과 그 엔진의 남은 곡은 그 뒤로 밀린다(Apple Music 이 재생 중이어도 같다). 순서 처리는 아이패드가 한다.
     func playFilesNow(_ tracks: [FWRemoteQueueTrack]) {
         guard !tracks.isEmpty else { return }
         guard fw.isConnected else {
             showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다. 아이패드에서 AllPlayer를 켜 주세요")
             return
         }
-        if activeEngine == .files, let st = fw.state, let cur = st.currentIndex, st.queue.indices.contains(cur) {
-            let before = st.queue[..<cur].compactMap { FWMapping.queueTrack(from: $0) }
-            let rest = st.queue[cur...].compactMap { FWMapping.queueTrack(from: $0) }
-            Haptics.light()
-            fw.setQueue(before + tracks + rest, startAt: before.count, playlistID: nil)
-            withAnimation { showNowPlaying = true }
-            showToast("지금 재생: 듣던 곡은 다음으로 밀렸습니다")
-            return
-        }
-        stashPlayingQueueForPlayNow()
-        playFiles(tracks, startAt: 0)
+        let hadQueue = hasPlayingQueue
+        Haptics.light()
+        prepareFilesEngine()
+        fw.chainPlayNow(tracks.map { FWRemoteChainItem(file: $0) })
+        withAnimation { showNowPlaying = true }
+        if hadQueue { showToast("지금 재생: 듣던 곡은 다음으로 밀렸습니다") }
     }
 
     func playFolderFiles(sourceID: String, path: String) {
@@ -160,21 +154,9 @@ extension AppModel {
         withAnimation { showNowPlaying = true }
     }
 
-    /// 다음에 재생 / 대기열에 추가(파일).
+    /// 다음에 재생 / 대기열에 추가(파일). 끼워 넣는 위치(엔진 대기열 / 예약 목록)는 아이패드가 정한다.
     func queueFiles(_ tracks: [FWRemoteQueueTrack], next: Bool, label: String) {
-        // Apple Music 이 재생 중이면 그 대기열이 끝난 뒤에 이어서 재생되도록 '이어서 재생 예정'에 쌓는다(사용자는 구분하지 않는다)
-        // 예약 목록이 있으면 '맨 뒤'는 그 목록의 끝이다(현재 엔진 대기열 끝에 붙이면 예약된 곡들보다 앞에 놓인다)
-        if fw.isConnected, appleMusicIsPlayingNow || (!next && !pendingChain.isEmpty) {
-            addPending(tracks.map { PendingItem(file: $0) }, next: next, label: label)
-            return
-        }
-        guard fw.isConnected else {
-            showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다")
-            return
-        }
-        next ? fw.playNext(tracks) : fw.enqueue(tracks)
-        showToast((next ? "다음에 재생: " : "대기열에 추가: ") + label)
-        Haptics.success()
+        addPending(tracks.map { PendingItem(file: $0) }, next: next, label: label)
     }
 
     /// 파일 곡을 FWPlayer 플레이리스트에 추가

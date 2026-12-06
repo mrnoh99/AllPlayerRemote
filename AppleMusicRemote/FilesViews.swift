@@ -586,7 +586,7 @@ struct FilesQueueView: View {
         let indices = selected.compactMap { $0.hasPrefix("f-") ? Int($0.dropFirst(2)) : nil }
             .filter { queue.indices.contains($0) && !(hasCurrent && $0 == cur) }.sorted()
         if !indices.isEmpty { fw.removeFromQueue(at: indices) }
-        let pids = Set(selected.compactMap { $0.hasPrefix("p-") ? UUID(uuidString: String($0.dropFirst(2))) : nil })
+        let pids = Set(selected.compactMap { $0.hasPrefix("p-") ? String($0.dropFirst(2)) : nil })
         app.removePending(ids: pids)
         app.showToast("\(indices.count + pids.count)곡을 대기열에서 뺐습니다")
         Haptics.success()

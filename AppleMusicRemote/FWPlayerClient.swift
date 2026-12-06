@@ -47,6 +47,8 @@ final class FWPlayerClient: ObservableObject {
     @Published private(set) var needsPINEntry = false
     @Published private(set) var authError: String?
     @Published private(set) var state: FWPlaybackState?
+    /// 아이패드가 소유한 '이어서 재생 예정' 목록(아이패드가 보낸 것을 그대로 보여 준다)
+    @Published private(set) var chain: [FWRemoteChainItem] = []
     /// FWPlayer 가 재생 오류를 알려 올 때(화면에 토스트로 보여 주려고 AppModel 이 건다)
     var onPlayerError: ((String) -> Void)?
     @Published private(set) var library: FWRemoteLibrary?
@@ -463,6 +465,7 @@ final class FWPlayerClient: ObservableObject {
 
     private func resetCachedData() {
         state = nil
+        chain = []
         library = nil
         listings = [:]
         artworkByTrack = [:]
@@ -552,6 +555,9 @@ final class FWPlayerClient: ObservableObject {
             guard status == .connected else { return }
             if catalogByTrack.count > 32 { catalogByTrack.removeAll() }
             catalogByTrack[info.trackID] = info
+        case .chain(let items):
+            guard status == .connected else { return }
+            chain = items
         case .thumbnails(let list):
             guard status == .connected else { return }
             if thumbByTrack.count > 600 { thumbByTrack.removeAll(); thumbRequested.removeAll() }
@@ -629,6 +635,23 @@ final class FWPlayerClient: ObservableObject {
     func enqueue(_ tracks: [FWRemoteQueueTrack]) { send(.enqueue(tracks: tracks)) }
     func playNext(_ tracks: [FWRemoteQueueTrack]) { send(.playNext(tracks: tracks)) }
     func setChain(_ runs: [FWRemoteChainRun]) { send(.setChain(runs: runs)) }
+    func chainAdd(_ items: [FWRemoteChainItem], placement: String) { send(.chainAdd(items: items, placement: placement)) }
+    func chainPlayNow(_ items: [FWRemoteChainItem]) { send(.chainPlayNow(items: items)) }
+    /// 화면은 먼저 바꾸고(낙관적 갱신) 아이패드에 알린다. 아이패드가 보내는 목록이 곧 정답으로 덮어쓴다.
+    func chainRemove(_ ids: [String]) {
+        let set = Set(ids)
+        chain.removeAll { set.contains($0.id) }
+        send(.chainRemove(ids: ids))
+    }
+    func chainMove(id: String, toIndex: Int) {
+        if let from = chain.firstIndex(where: { $0.id == id }) {
+            let to = min(max(toIndex, 0), chain.count - 1)
+            if to != from { chain.insert(chain.remove(at: from), at: to) }
+        }
+        send(.chainMove(id: id, toIndex: toIndex))
+    }
+    func chainClear() { chain = []; send(.chainClear) }
+    func chainPlay(id: String, fromHere: Bool) { send(.chainPlay(id: id, fromHere: fromHere)) }
     func playFolder(sourceID: String, path: String, recursive: Bool = true, placement: String? = nil) {
         send(.playFolder(sourceID: sourceID, path: path, recursive: recursive, placement: placement))
     }
