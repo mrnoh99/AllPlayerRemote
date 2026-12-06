@@ -119,7 +119,7 @@ struct QueueView: View {
                 .padding(.bottom, 6)
                 .disabled(items.isEmpty)
 
-                if !managedRows.isEmpty || !app.appQueueHistory.isEmpty {
+                if !managedRows.isEmpty || !app.appQueueHistory.isEmpty || !app.pendingChain.isEmpty {
                     ScrollViewReader { proxy in
                     List {
                         // 이미 재생한 곡: 현재 곡 위에 오래된 것부터 보여 준다
@@ -216,6 +216,7 @@ struct QueueView: View {
                             Text("이 앱에서 시작한 재생과 '다음에 재생'으로 추가한 곡을 보여줍니다. 오른쪽 ≡ 를 끌어 순서를 바꾸고, 왼쪽으로 밀어 지울 수 있습니다. 바꾼 순서는 지금 곡이 끝나 다음 곡으로 넘어갈 때 적용됩니다. Music 앱에서 직접 바꾼 대기열은 반영되지 않습니다.")
                         }
                         }   // if !managedRows.isEmpty
+                        PendingChainSection(app: app)
                     }
                     .listStyle(.plain)
                     .scrollDisabled(drag != nil)   // 끄는 동안 목록이 같이 스크롤되지 않게
@@ -380,9 +381,6 @@ struct TrackActions: View {
         Button {
             app.enqueue(itemID: item.id, title: item.title, artist: item.artistName, storeID: item.storeID, next: false)
         } label: { Label("대기열에 추가", systemImage: "text.line.last.and.arrowtriangle.forward") }
-        Button {
-            app.chainAppleMusicAfterFiles(item)
-        } label: { Label("파일 재생이 끝난 뒤 재생", systemImage: "arrow.turn.down.right") }
         Button(action: onAddToPlaylist) { Label("플레이리스트에 추가", systemImage: "text.badge.plus") }
 
         if moveUp != nil || moveDown != nil {

@@ -362,9 +362,6 @@ private struct FileTrackRow: View {
             Button { app.queueFiles([track], next: false, label: track.title) } label: {
                 Label("대기열에 추가", systemImage: "text.line.last.and.arrowtriangle.forward")
             }
-            Button { app.chainFilesAfterAppleMusic([track], label: track.title) } label: {
-                Label("Apple Music 이 끝난 뒤 재생", systemImage: "arrow.turn.down.right")
-            }
         }
         // 다른 곡 목록과 같은 스와이프: 오른쪽으로 밀면 다음에 재생, 왼쪽으로 밀면 대기열에 추가
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -464,7 +461,7 @@ struct FilesQueueView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 controls
-                if queue.isEmpty {
+                if queue.isEmpty && app.pendingChain.isEmpty {
                     LibraryPlaceholder(icon: "music.note.list", text: "파일 재생 대기열이 비어 있습니다. 보관함의 외장하드에서 곡을 고르세요.")
                 } else {
                     ScrollViewReader { proxy in
@@ -478,15 +475,18 @@ struct FilesQueueView: View {
                                     Text("재생한 곡 (\(cur)곡)")
                                 }
                             }
-                            Section {
-                                ForEach(cur..<queue.count, id: \.self) { i in
-                                    upcomingRow(queue[i], index: i).id("fq-\(i)")
+                            if !queue.isEmpty {
+                                Section {
+                                    ForEach(cur..<queue.count, id: \.self) { i in
+                                        upcomingRow(queue[i], index: i).id("fq-\(i)")
+                                    }
+                                } header: {
+                                    Text("재생 대기열 (\(queue.count - cur)곡)")
+                                } footer: {
+                                    Text("오른쪽 ≡ 를 끌어 순서를 바꾸고, 왼쪽으로 밀어 지울 수 있으며 바로 반영됩니다.")
                                 }
-                            } header: {
-                                Text("재생 대기열 (\(queue.count - cur)곡)")
-                            } footer: {
-                                Text("외장하드(FWPlayer) 대기열입니다. Apple Music 대기열과 따로 있습니다. 오른쪽 ≡ 를 끌어 순서를 바꾸고, 왼쪽으로 밀어 지울 수 있으며 바로 반영됩니다.")
                             }
+                            PendingChainSection(app: app)
                         }
                         .listStyle(.plain)
                         .scrollDisabled(drag != nil)
