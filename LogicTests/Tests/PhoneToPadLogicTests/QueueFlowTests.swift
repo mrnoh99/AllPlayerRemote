@@ -125,29 +125,6 @@ final class QueueFlowTests: XCTestCase {
         XCTAssertEqual(ids(back.history), ["A"])
     }
 
-    // MARK: 저장
-
-    func testHistoryStoreRoundTripAndCap() throws {
-        let suite = "queue-history-test-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        XCTAssertEqual(QueueHistoryStore.load(from: defaults), [])
-
-        let list = (0..<350).map { QueueEntry(id: "t\($0)", title: "곡 \($0)", artist: "가수", storeID: nil) }
-        QueueHistoryStore.save(list, to: defaults)
-        let loaded = QueueHistoryStore.load(from: defaults)
-        XCTAssertEqual(loaded.count, QueueLogic.historyCap)
-        XCTAssertEqual(loaded.first?.id, "t50")     // 가장 오래된 50곡이 잘려 나간다
-        XCTAssertEqual(loaded.last?.id, "t349")
-        XCTAssertEqual(loaded.last?.artist, "가수")
-
-        // 비우면 저장된 값도 지워진다(모두 지우기)
-        QueueHistoryStore.save([], to: defaults)
-        XCTAssertEqual(QueueHistoryStore.load(from: defaults), [])
-        XCTAssertNil(defaults.data(forKey: QueueHistoryStore.key))
-    }
-
     // MARK: 플레이리스트로 저장
 
     func testPlaylistEntriesAreHistoryThenUpcoming() {

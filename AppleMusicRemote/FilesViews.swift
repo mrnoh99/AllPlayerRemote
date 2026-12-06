@@ -665,3 +665,69 @@ struct FilesQueueView: View {
         return index <= d.index
     }
 }
+
+
+// MARK: - 외장하드 이름 검색 (검색 탭)
+
+/// 검색 탭의 "외장하드" 범위: 아이패드 AllPlayer 의 모든 소스에서 폴더·파일 이름으로 찾는다.
+struct FilesSearchView: View {
+    @ObservedObject var app: AppModel
+    @ObservedObject var fw: FWPlayerClient
+    let query: String
+
+    private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        Group {
+            if !fw.isConnected {
+                LibraryPlaceholder(icon: "externaldrive", text: "아이패드의 AllPlayer 와 연결되면 외장하드 음악을 찾을 수 있습니다. (\(fw.status.text))")
+            } else if trimmed.isEmpty {
+                LibraryPlaceholder(icon: "magnifyingglass", text: "찾을 곡·폴더 이름을 입력하세요.")
+            } else if let r = fw.searchResults, r.query == trimmed {
+                if r.groups.allSatisfy({ $0.items.isEmpty }) {
+                    LibraryPlaceholder(icon: "magnifyingglass", text: "검색 결과가 없습니다.")
+                } else {
+                    resultList(r)
+                }
+            } else {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("찾는 중…").font(.subheadline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        // 입력이 멈추면 찾는다(타이핑마다 보내지 않는다)
+        .task(id: "\(fw.isConnected)|\(trimmed)") {
+            guard fw.isConnected, !trimmed.isEmpty else { fw.clearSearch(); return }
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled else { return }
+            fw.search(trimmed)
+        }
+    }
+
+    private func resultList(_ r: FWRemoteSearchResults) -> some View {
+        List {
+            ForEach(r.groups.filter { !$0.items.isEmpty }) { group in
+                Section(group.sourceName) {
+                    ForEach(group.items) { item in
+                        switch item.kind {
+                        case .directory:
+                            NavigationLink {
+                                FilesRouteView(app: app, fw: fw,
+                                               route: .folder(sourceID: group.sourceID, path: item.path, title: item.name))
+                            } label: {
+                                LibraryRow(title: item.name, subtitle: nil, leading: .icon("folder.fill"))
+                            }
+                        case .audio:
+                            FileTrackRow(app: app, fw: fw, sourceID: group.sourceID, item: item,
+                                         folderTracks: [FWMapping.queueTrack(sourceID: group.sourceID, item: item)])
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .bottomClearance()
+    }
+}

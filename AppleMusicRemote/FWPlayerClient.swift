@@ -51,6 +51,8 @@ final class FWPlayerClient: ObservableObject {
     var onPlayerError: ((String) -> Void)?
     @Published private(set) var library: FWRemoteLibrary?
     @Published private(set) var listings: [String: FWRemoteListing] = [:]
+    /// 마지막 이름 검색 결과(외장하드 곡·폴더)
+    @Published private(set) var searchResults: FWRemoteSearchResults?
     /// 곡별 앨범아트(JPEG). 플레이어가 상태와 따로 보내 준다.
     @Published private(set) var artworkByTrack: [String: Data] = [:]
     @Published private(set) var catalogByTrack: [String: FWRemoteCatalogInfo] = [:]
@@ -515,7 +517,10 @@ final class FWPlayerClient: ObservableObject {
             guard status == .connected else { return }
             if catalogByTrack.count > 32 { catalogByTrack.removeAll() }
             catalogByTrack[info.trackID] = info
-        case .searchResults, .command:
+        case .searchResults(let r):
+            guard status == .connected else { return }
+            searchResults = r
+        case .command:
             break
         }
     }
@@ -544,6 +549,9 @@ final class FWPlayerClient: ObservableObject {
     func setVolume(_ volume: Double) { send(.setVolume(volume: min(max(0, volume), 1))) }
     func requestState() { send(.requestState) }
     func requestLibrary() { send(.requestLibrary) }
+    /// 모든 소스에서 폴더·파일 이름으로 찾는다. 결과는 `searchResults` 로 온다.
+    func search(_ query: String) { send(.search(query: query)) }
+    func clearSearch() { searchResults = nil }
 
     func browse(sourceID: String, path: String) {
         listings.removeValue(forKey: Self.key(sourceID, path))
