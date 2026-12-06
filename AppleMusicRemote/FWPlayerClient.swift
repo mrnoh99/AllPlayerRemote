@@ -349,7 +349,10 @@ final class FWPlayerClient: ObservableObject {
         connectWatchdogTask?.cancel()
         connectWatchdogTask = Task { [weak self] in
             // 취소되면(새 연결이 옛 감시를 걷어 낼 때) 깨어나자마자 끝낸다. 무시하면 곧바로 다시 연결하는 루프가 된다
-            do { try await Task.sleep(nanoseconds: 4_000_000_000) } catch { return }
+            // 아이패드가 곡을 불러오느라 바쁠 때는 인사가 4초보다 늦을 수 있다. 4초마다 계속 끊고 다시 붙으면 영영 못 붙으므로
+            // 시도할수록 기다리는 시간을 늘린다(4→6→8…최대 14초).
+            let wait = min(4 + 2 * max((self?.attempt ?? 1) - 1, 0), 14)
+            do { try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000) } catch { return }
             await MainActor.run {
                 guard let self, !Task.isCancelled, self.status == .connecting, !self.isBackgrounded else { return }
                 AppLog.shared.add("AllPlayer", "4초 안에 응답이 없어 다시 연결(아이패드에서 AllPlayer 가 앞에 있는지 확인)")
@@ -358,7 +361,7 @@ final class FWPlayerClient: ObservableObject {
         }
     }
 
-    /// 플레이어는 2초마다 상태를 보내므로 5초 넘게 아무것도 안 오면 받는 쪽이 죽은 연결이다 — 다시 연결한다
+    /// 플레이어는 2초마다 상태를 보내므로 10초 넘게 아무것도 안 오면 죽은 연결이다 — 다시 연결한다(곡을 불러오는 동안 잠깐 늦어질 수 있어 5초에서 늘림)
     private func startStaleMonitor() {
         staleMonitorTask?.cancel()
         staleMonitorTask = Task { [weak self] in
@@ -366,7 +369,7 @@ final class FWPlayerClient: ObservableObject {
                 do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
                 let stale: Bool = await MainActor.run {
                     guard let self, self.status == .connected, !self.isBackgrounded else { return false }
-                    return Date().timeIntervalSince(self.lastMessageDate) > 5
+                    return Date().timeIntervalSince(self.lastMessageDate) > 10
                 }
                 if stale {
                     await MainActor.run { self?.reconnect() }
