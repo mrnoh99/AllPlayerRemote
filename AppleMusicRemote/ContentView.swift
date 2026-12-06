@@ -23,10 +23,11 @@ struct ContentView: View {
         // 앱이 다시 활성화되면(백그라운드/잠금 복귀) 끊긴 연결을 재시도한다.
         .onChange(of: scenePhase) { _, phase in
             let keep = BackgroundKeepAlive.isEnabled()
-            if phase == .background { backgroundedAt = Date() }
+            if phase == .background { backgroundedAt = Date(); app.setBackgroundUI(true) }
             if phase == .active {
                 let away = backgroundedAt.map { Date().timeIntervalSince($0) } ?? 0
                 backgroundedAt = nil
+                app.setBackgroundUI(false)
                 BackgroundKeepAlive.shared.apply(enabled: keep)
                 app.onBecomeActive(awayFor: away)
             }
