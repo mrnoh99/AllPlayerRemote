@@ -194,7 +194,10 @@ final class AppModel: ObservableObject {
 
     init() {
         let saved = UserDefaults.standard.string(forKey: "role") ?? DeviceRole.unset.rawValue
-        role = DeviceRole(rawValue: saved) ?? .unset
+        // AllPlayerRemote 는 리모컨 전용이다 — 아이패드 쪽 재생은 AllPlayer 앱이 맡는다(역할 선택 없음).
+        _ = saved
+        role = .remote
+        UserDefaults.standard.set(DeviceRole.remote.rawValue, forKey: "role")
         pairingCode = UserDefaults.standard.string(forKey: "pairingCode") ?? ""
         let savedSource = UserDefaults.standard.string(forKey: "musicSource") ?? MusicAppSource.music.rawValue
         musicSource = MusicAppSource(rawValue: savedSource) ?? .music
