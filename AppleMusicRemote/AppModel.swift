@@ -174,6 +174,7 @@ final class AppModel: ObservableObject {
         connectionWatchdog?.invalidate()
         let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
             guard let self else { return }
+            BackgroundKeepAlive.shared.ensureRunning()
             if !self.fw.isConnected { self.fw.healIfDisconnected() }
             if !self.multipeer.isConnected { self.multipeer.wakeUp() }
         }
