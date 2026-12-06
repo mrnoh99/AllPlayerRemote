@@ -364,7 +364,7 @@ struct AppleMusicHomeView: View {
     /// 앨범 카드를 탭해 재생: 재생 중인 곡이 있으면 앨범의 곡들을 대기열 맨 앞에 넣고, 듣던 곡과 기존 대기열은 그 뒤로 밀려 이어진다
     /// (대기열을 지우지 않는다). 아무것도 재생 중이 아니거나 곡 목록을 못 받으면 앨범을 통째로 재생한다.
     private func playAlbum(_ a: Album) {
-        guard app.hasCurrentTrack else { playAlbumReplacingQueue(a); return }
+        guard app.hasPlayingQueue else { playAlbumReplacingQueue(a); return }
         Task {
             guard let detailed = try? await a.with([.tracks]) else {
                 await MainActor.run { playAlbumReplacingQueue(a) }
@@ -378,7 +378,7 @@ struct AppleMusicHomeView: View {
                 if entries.isEmpty {
                     playAlbumReplacingQueue(a)
                 } else {
-                    app.playLibrary(PlayLibraryRequest(category: .songLibrary, queue: entries, keepQueue: true))
+                    app.playEntriesNow(entries)
                 }
             }
         }
@@ -404,9 +404,9 @@ struct AppleMusicHomeView: View {
     /// 노래 카드를 탭해 재생: 재생 중인 곡이 있으면 그 곡을 대기열 맨 앞에 넣고 기존 대기열은 그 뒤로 민다.
     /// 아무것도 재생 중이 아니면 예전처럼 그 곡이 든 앨범을 그 곡부터 재생한다.
     private func playSong(_ s: Song) {
-        if app.hasCurrentTrack {
+        if app.hasPlayingQueue {
             let entry = QueueEntry(id: "store:\(s.id.rawValue)", title: s.title, artist: s.artistName, storeID: s.id.rawValue)
-            app.playLibrary(PlayLibraryRequest(category: .songLibrary, queue: [entry], keepQueue: true))
+            app.playEntriesNow([entry])
             return
         }
         Task {
@@ -714,7 +714,8 @@ private struct PlaylistTracksSheet: View {
             return QueueEntry(id: "store:\(cid)", title: s.title, artist: s.artistName)
         }
         guard !entries.isEmpty else { return }
-        app.playEntries(Array(entries.prefix(300)))
+        let list = Array(entries.prefix(300))
+        if app.hasPlayingQueue { app.playEntriesNow(list) } else { app.playEntries(list) }
     }
 }
 

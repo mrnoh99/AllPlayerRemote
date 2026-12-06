@@ -1,0 +1,120 @@
+import SwiftUI
+
+/// 곡·목록을 대기열에 넣는 방법. 한 곡이든 앨범·플레이리스트·폴더 전체든 모두 같은 방식으로 동작한다.
+/// - now: 맨 앞(지금 곡 자리)에 넣고, 듣던 곡과 남은 곡은 그 뒤로 민다
+/// - next: 지금 곡 바로 다음
+/// - later: 맨 뒤
+/// 대기열은 '모두 지우기'/선택 삭제로만 지운다.
+enum QueuePlacement: String {
+    case now, next, later
+    var toastPrefix: String {
+        switch self { case .now: return "지금 재생: "; case .next: return "다음에 재생: "; case .later: return "대기열에 추가: " }
+    }
+}
+
+extension AppModel {
+    /// 지금 재생 중인 엔진에 이어서 넣을 대기열(듣던 곡)이 있는가 — 있으면 '지금 재생'이 대기열을 지우지 않고 앞에 끼워 넣는다.
+    var hasPlayingQueue: Bool {
+        switch activeEngine {
+        case .files:
+            guard let st = fw.state, let cur = st.currentIndex else { return false }
+            return st.queue.indices.contains(cur)
+        case .appleMusic:
+            return hasCurrentTrack
+        }
+    }
+
+    // MARK: 파일
+
+    func placeFiles(_ tracks: [FWRemoteQueueTrack], _ placement: QueuePlacement, label: String) {
+        guard !tracks.isEmpty else { return }
+        switch placement {
+        case .now: playFilesNow(tracks)
+        case .next: queueFiles(tracks, next: true, label: label)
+        case .later: queueFiles(tracks, next: false, label: label)
+        }
+    }
+
+    /// 목록에서 고른 곡부터 재생(탭 / '여기부터 재생'). 듣던 대기열이 있으면 지우지 않고 앞에 끼워 넣는다.
+    func playFilesFrom(_ tracks: [FWRemoteQueueTrack], startAt: Int, playlistID: String? = nil) {
+        guard tracks.indices.contains(startAt) else { return }
+        if hasPlayingQueue {
+            playFilesNow(Array(tracks[startAt...]))
+        } else {
+            playFiles(tracks, startAt: startAt, playlistID: playlistID)
+        }
+    }
+
+    /// 폴더 전체(하위 폴더 포함)를 넣는다. 폴더 안 곡 목록은 아이패드가 펼치므로 위치만 알려 준다.
+    /// Apple Music 재생 중에 '다음/맨 뒤'는 아이패드가 펼친 목록을 알 수 없어, 화면에 보이는 폴더 직속 곡(directTracks)만 예정 목록에 쌓는다.
+    func placeFolder(sourceID: String, path: String, directTracks: [FWRemoteQueueTrack],
+                     _ placement: QueuePlacement, label: String) {
+        guard fw.isConnected else {
+            showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다. 아이패드에서 AllPlayer를 켜 주세요")
+            return
+        }
+        if activeEngine == .appleMusic, hasCurrentTrack {
+            switch placement {
+            case .now:
+                stashPlayingQueueForPlayNow()
+                playFolderFiles(sourceID: sourceID, path: path)
+            case .next, .later:
+                guard !directTracks.isEmpty else {
+                    showToast("Apple Music 재생 중에는 이 폴더의 곡 목록을 아직 몰라 추가할 수 없습니다. 폴더를 열어 곡을 추가하세요")
+                    return
+                }
+                queueFiles(directTracks, next: placement == .next, label: label)
+            }
+            return
+        }
+        guard hasPlayingQueue else {
+            playFolderFiles(sourceID: sourceID, path: path)
+            return
+        }
+        Haptics.light()
+        fw.playFolder(sourceID: sourceID, path: path, placement: placement.rawValue)
+        if placement == .now { withAnimation { showNowPlaying = true } }
+        showToast(placement.toastPrefix + label)
+    }
+
+    // MARK: Apple Music
+
+    func placeEntries(_ entries: [QueueEntry], _ placement: QueuePlacement, label: String) {
+        guard !entries.isEmpty else { return }
+        switch placement {
+        case .now: playEntriesNow(entries)
+        case .next: enqueueEntries(entries, next: true, label: label)
+        case .later: enqueueEntries(entries, next: false, label: label)
+        }
+    }
+
+    /// 곡들을 지금 재생: 듣던 대기열이 있으면 지우지 않고 맨 앞에 끼워 넣는다(듣던 곡·남은 곡은 뒤로).
+    func playEntriesNow(_ entries: [QueueEntry]) {
+        guard !entries.isEmpty else { return }
+        if activeEngine == .files, stashPlayingQueueForPlayNow() {
+            playEntries(entries)
+            return
+        }
+        if hasCurrentTrack {
+            playLibrary(PlayLibraryRequest(category: .songLibrary, queue: entries, keepQueue: true))
+        } else {
+            playEntries(entries)
+        }
+    }
+
+    /// 곡 여러 개를 다음에 재생 / 맨 뒤에 추가. 아이패드에는 곡 하나씩 보내되, '다음'은 순서가 유지되도록 거꾸로 보낸다.
+    func enqueueEntries(_ entries: [QueueEntry], next: Bool, label: String) {
+        guard !entries.isEmpty else { return }
+        if filesArePlayingNow {
+            addPending(entries.map { PendingItem(entry: $0) }, next: next, label: label)
+            return
+        }
+        guard requireConnection() else { return }
+        for e in (next ? entries.reversed() : entries) {
+            let req = EnqueueRequest(itemID: e.id, title: e.title, artist: e.artist, storeID: e.storeID)
+            multipeer.send(Packet(command: CommandMessage(command: next ? .enqueueNext : .enqueueLater, enqueue: req)))
+        }
+        showToast((next ? "다음에 재생: " : "대기열에 추가: ") + label)
+        Haptics.success()
+    }
+}

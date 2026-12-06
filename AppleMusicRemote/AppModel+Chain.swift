@@ -112,6 +112,20 @@ extension AppModel {
         }
     }
 
+    /// 선택 삭제용: 이 id 의 예정 곡들을 지운다.
+    func removePending(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        pendingChain.removeAll { ids.contains($0.id) }
+        syncPendingChain()
+    }
+
+    /// 선택 화면용 '이어서 재생 예정' 구역(없으면 nil)
+    var pendingSelectSection: QueueSelectSection? {
+        guard !pendingChain.isEmpty else { return nil }
+        return QueueSelectSection(id: "pending", title: "이어서 재생 예정 (\(pendingChain.count)곡)",
+                                  items: pendingChain.map { QueueSelectItem(id: "p-\($0.id.uuidString)", title: $0.title, subtitle: $0.subtitle) })
+    }
+
     func removePending(at offsets: IndexSet) {
         pendingChain.remove(atOffsets: offsets)
         syncPendingChain()
