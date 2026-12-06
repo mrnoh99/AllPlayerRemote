@@ -351,7 +351,7 @@ final class AppModel: ObservableObject {
         // AllPlayer 의 PIN 은 모든 기기에서 4822 로 고정이다 — 새로 설치한 리모컨도 PIN 입력 없이 바로 연결한다.
         fw.autoPIN = "4822"
         fw.onPlayerError = { [weak self] message in
-            DispatchQueue.main.async { self?.showToast("⚠️ FWPlayer 재생 오류: \(message)") }
+            DispatchQueue.main.async { self?.showToast("⚠️ AllPlayer 재생 오류: \(message)") }
         }
         fw.$state
             .sink { [weak self] _ in DispatchQueue.main.async { self?.fwStateChanged() } }

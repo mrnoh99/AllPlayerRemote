@@ -31,8 +31,8 @@ final class FWPlayerClient: ObservableObject {
         var text: String {
             switch self {
             case .idle: return "사용 안 함"
-            case .searching: return "아이패드의 FWPlayer를 찾는 중…"
-            case .connecting: return "FWPlayer에 연결 중…"
+            case .searching: return "아이패드의 AllPlayer를 찾는 중…"
+            case .connecting: return "AllPlayer에 연결 중…"
             case .awaitingPIN: return "PIN 입력이 필요합니다"
             case .authenticating: return "PIN 확인 중…"
             case .connected: return "연결됨"
@@ -113,7 +113,7 @@ final class FWPlayerClient: ObservableObject {
             endpoint = direct.endpoint
             currentPlayerName = direct.name
             playerName = direct.name
-            AppLog.shared.add("FWPlayer", "지난번 주소로 바로 연결 시도 — \(direct.host)")
+            AppLog.shared.add("AllPlayer", "지난번 주소로 바로 연결 시도 — \(direct.host)")
             connect()
         }
     }
@@ -139,18 +139,18 @@ final class FWPlayerClient: ObservableObject {
         }
         browser.start(queue: browserQueue)
         self.browser = browser
-        AppLog.shared.add("FWPlayer", "FWPlayer 찾기 시작")
+        AppLog.shared.add("AllPlayer", "AllPlayer 찾기 시작")
     }
 
     private func browserStateChanged(_ state: NWBrowser.State) {
         switch state {
         case .ready:
             browserBackoff = 2
-            AppLog.shared.add("FWPlayer", "찾기 준비됨")
+            AppLog.shared.add("AllPlayer", "찾기 준비됨")
         case .waiting(let error):
-            AppLog.shared.add("FWPlayer", "찾기 대기 — \(error) (로컬 네트워크 권한을 확인하세요)")
+            AppLog.shared.add("AllPlayer", "찾기 대기 — \(error) (로컬 네트워크 권한을 확인하세요)")
         case .failed(let error):
-            AppLog.shared.add("FWPlayer", "찾기 실패 — \(error) (\(Int(browserBackoff))초 뒤 다시 시작)")
+            AppLog.shared.add("AllPlayer", "찾기 실패 — \(error) (\(Int(browserBackoff))초 뒤 다시 시작)")
             browser?.cancel()
             browser = nil
             scheduleBrowserRestart()
@@ -196,7 +196,7 @@ final class FWPlayerClient: ObservableObject {
     /// 찾기를 처음부터 다시(연결이 안 될 때 수동으로). 막 취소한 직후 곧바로 새로 만들면 DNS-SD 가 실패할 수 있어 잠깐 쉰다.
     func rescan() {
         guard started else { start(); return }
-        AppLog.shared.add("FWPlayer", "다시 찾기")
+        AppLog.shared.add("AllPlayer", "다시 찾기")
         browser?.cancel()
         browser = nil
         browserRestartTask?.cancel()
@@ -304,14 +304,14 @@ final class FWPlayerClient: ObservableObject {
         status = .connecting
         authError = nil
         needsPINEntry = false
-        AppLog.shared.add("FWPlayer", "연결 중 — \(playerName ?? "")")
+        AppLog.shared.add("AllPlayer", "연결 중 — \(playerName ?? "")")
         let connection = NWConnection(to: endpoint, using: Self.tcpParameters)
         let link = FWLink(connection: connection)
         link.onStateChange = { [weak self, weak link] state in
             guard let self else { return }
             switch state {
             case .ready:
-                AppLog.shared.add("FWPlayer", "TCP 연결됨 — 인사 대기")
+                AppLog.shared.add("AllPlayer", "TCP 연결됨 — 인사 대기")
                 if let link { self.rememberAddress(of: link) }
                 self.attempt = 0
                 self.reconnectTask?.cancel()
@@ -321,11 +321,11 @@ final class FWPlayerClient: ObservableObject {
                 self.reconnectDelay = 1
             case .waiting(let error):
                 // 백그라운드에서 돌아온 직후 같은 때: 실패로 끝내지 않고 다시 시도한다
-                AppLog.shared.add("FWPlayer", "연결 대기 — \(error)")
+                AppLog.shared.add("AllPlayer", "연결 대기 — \(error)")
                 self.status = .connecting
                 self.scheduleReconnect()
             case .failed(let error):
-                AppLog.shared.add("FWPlayer", "연결 끊김 — \(error)")
+                AppLog.shared.add("AllPlayer", "연결 끊김 — \(error)")
                 self.teardown()
                 self.status = .connecting
                 self.scheduleReconnect()
@@ -352,7 +352,7 @@ final class FWPlayerClient: ObservableObject {
             do { try await Task.sleep(nanoseconds: 4_000_000_000) } catch { return }
             await MainActor.run {
                 guard let self, !Task.isCancelled, self.status == .connecting, !self.isBackgrounded else { return }
-                AppLog.shared.add("FWPlayer", "4초 안에 응답이 없어 다시 연결(아이패드에서 FWPlayer 가 앞에 있는지 확인)")
+                AppLog.shared.add("AllPlayer", "4초 안에 응답이 없어 다시 연결(아이패드에서 AllPlayer 가 앞에 있는지 확인)")
                 self.reconnect()
             }
         }
@@ -376,14 +376,14 @@ final class FWPlayerClient: ObservableObject {
         }
     }
 
-    /// FWPlayer 가 재생 오류를 알려 오면 로그와 토스트로 보여 준다. 재생·불러오는 중 전환도 로그에 남겨 "재생이 안 된다" 때 단서가 되게 한다.
+    /// AllPlayer 가 재생 오류를 알려 오면 로그와 토스트로 보여 준다. 재생·불러오는 중 전환도 로그에 남겨 "재생이 안 된다" 때 단서가 되게 한다.
     private func logPlayerChanges(old: FWPlaybackState?, new: FWPlaybackState) {
         if new.errorMessage != old?.errorMessage, let message = new.errorMessage, !message.isEmpty {
-            AppLog.shared.add("FWPlayer", "재생 오류 — \(message)")
+            AppLog.shared.add("AllPlayer", "재생 오류 — \(message)")
             onPlayerError?(message)
         }
         if old == nil || new.isPlaying != old?.isPlaying || new.isLoading != old?.isLoading {
-            AppLog.shared.add("FWPlayer", "상태 — \(new.isLoading ? "불러오는 중" : (new.isPlaying ? "재생 중" : "멈춤"))")
+            AppLog.shared.add("AllPlayer", "상태 — \(new.isLoading ? "불러오는 중" : (new.isPlaying ? "재생 중" : "멈춤"))")
         }
     }
 
@@ -487,7 +487,7 @@ final class FWPlayerClient: ObservableObject {
             } else {
                 needsPINEntry = true
                 status = .awaitingPIN
-                AppLog.shared.add("FWPlayer", "PIN 입력 필요")
+                AppLog.shared.add("AllPlayer", "PIN 입력 필요")
             }
         case .authResult(let result):
             if result.success {
@@ -498,7 +498,7 @@ final class FWPlayerClient: ObservableObject {
                 authError = nil
                 needsPINEntry = false
                 status = .connected
-                AppLog.shared.add("FWPlayer", "연결됨 — \(playerName ?? "")")
+                AppLog.shared.add("AllPlayer", "연결됨 — \(playerName ?? "")")
                 send(.requestLibrary)
             } else {
                 pendingPIN = nil
@@ -506,7 +506,7 @@ final class FWPlayerClient: ObservableObject {
                 authError = result.message ?? "PIN 이 맞지 않습니다."
                 needsPINEntry = true
                 status = .awaitingPIN
-                AppLog.shared.add("FWPlayer", "PIN 거부 — \(authError ?? "")")
+                AppLog.shared.add("AllPlayer", "PIN 거부 — \(authError ?? "")")
             }
         case .state(let s):
             guard status == .connected || status == .authenticating else { return }
@@ -652,8 +652,8 @@ final class FWPlayerClient: ObservableObject {
     var protocolNote: String? {
         guard let v = state?.protocolVersion, v != fwRemoteProtocolVersion else { return nil }
         return v < fwRemoteProtocolVersion
-            ? "FWPlayer 가 예전 버전입니다(프로토콜 \(v), 이 앱은 \(fwRemoteProtocolVersion)). 일부 기능이 동작하지 않을 수 있습니다."
-            : "FWPlayer 가 이 앱보다 새 버전입니다(프로토콜 \(v), 이 앱은 \(fwRemoteProtocolVersion)). PhoneToPad 를 갱신해야 할 수 있습니다."
+            ? "AllPlayer 가 예전 버전입니다(프로토콜 \(v), 이 앱은 \(fwRemoteProtocolVersion)). 일부 기능이 동작하지 않을 수 있습니다."
+            : "AllPlayer 가 이 앱보다 새 버전입니다(프로토콜 \(v), 이 앱은 \(fwRemoteProtocolVersion)). AllPlayer 를 갱신해야 할 수 있습니다."
     }
 
     /// 지금 재생 중인 곡
