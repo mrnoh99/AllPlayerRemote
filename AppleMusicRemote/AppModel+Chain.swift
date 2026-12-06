@@ -20,13 +20,43 @@ extension AppModel {
     /// 지금 파일 재생이 소리를 내고 있는가
     var filesArePlayingNow: Bool { activeEngine == .files && fw.state?.isPlaying == true }
 
-    /// 이어서 재생 예정에 더한다. next 면 맨 앞, 아니면 맨 뒤.
+    /// 이어서 재생 예정에 더한다. 맨 뒤(대기열에 추가)면 예정 목록 끝에 붙인다.
+    /// next(다음에 재생)면 지금 곡 바로 다음에 끼워 넣어야 하므로, 지금 엔진 대기열에 남은 곡들을 예정 목록으로 옮겨
+    /// 새 곡들 뒤에 잇는다 — 지금 곡이 끝나면 새 곡이 먼저 재생되고 그다음에 원래 남은 곡들이 이어진다.
     func addPending(_ items: [PendingItem], next: Bool, label: String) {
         guard !items.isEmpty else { return }
-        if next { pendingChain.insert(contentsOf: items, at: 0) } else { pendingChain.append(contentsOf: items) }
+        if next {
+            let remainder = takeRemainderOfPlayingQueue()
+            pendingChain.insert(contentsOf: items + remainder, at: 0)
+        } else {
+            pendingChain.append(contentsOf: items)
+        }
         syncPendingChain()
         showToast((next ? "다음에 재생: " : "대기열에 추가: ") + label)
         Haptics.success()
+    }
+
+    /// 지금 재생 중인 엔진의 대기열에서 지금 곡 뒤에 남은 곡들을 떼어 낸다(엔진 대기열은 지금 곡까지만 남는다).
+    private func takeRemainderOfPlayingQueue() -> [PendingItem] {
+        switch activeEngine {
+        case .files:
+            let queue = fw.state?.queue ?? []
+            guard let cur = fw.state?.currentIndex, queue.indices.contains(cur) else { return [] }
+            var indices: [Int] = []
+            var items: [PendingItem] = []
+            for i in (cur + 1)..<queue.count {
+                guard let t = FWMapping.queueTrack(from: queue[i]) else { continue }
+                indices.append(i)
+                items.append(PendingItem(file: t))
+            }
+            if !indices.isEmpty { fw.removeFromQueue(at: indices) }
+            return items
+        case .appleMusic:
+            let upcoming = QueueLogic.upcoming(appQueue, cur: queueCurrent)
+            guard upcoming.count > 1 else { return [] }
+            editQueue([upcoming[0].id])   // 지금 곡만 남긴다(곡이 넘어가는 순간 적용)
+            return upcoming.dropFirst().map { PendingItem(entry: $0) }
+        }
     }
 
     func removePending(at offsets: IndexSet) {
@@ -50,23 +80,37 @@ extension AppModel {
     }
 
     /// 예정 목록을 아이패드에 그대로 알린다(목록 전체를 바꿔 넣는 방식 — 비어 있으면 예약 취소).
+    /// 같은 엔진 곡이 이어지는 것끼리 구간(run)으로 묶어 보낸다.
     func syncPendingChain() {
-        let files = pendingChain.compactMap(\.file)
-        if fw.isConnected { fw.chainAfterAppleMusic(files) }
-        let entries = pendingChain.compactMap(\.entry)
-        if multipeer.isConnected {
-            let req = entries.isEmpty ? nil : PlayLibraryRequest(category: .songLibrary, queue: entries)
-            multipeer.send(Packet(command: CommandMessage(command: .chainAfterFiles, play: req)))
+        var runs: [FWRemoteChainRun] = []
+        for item in pendingChain {
+            if let f = item.file {
+                if let last = runs.last, last.files != nil {
+                    runs[runs.count - 1].files?.append(f)
+                } else {
+                    runs.append(FWRemoteChainRun(files: [f]))
+                }
+            } else if let e = item.entry {
+                let m = FWRemoteChainMusic(id: e.id, title: e.title, artist: e.artist, storeID: e.storeID)
+                if let last = runs.last, last.music != nil {
+                    runs[runs.count - 1].music?.append(m)
+                } else {
+                    runs.append(FWRemoteChainRun(music: [m]))
+                }
+            }
         }
+        if fw.isConnected { fw.setChain(runs) }
     }
 
-    /// 재생 엔진이 바뀌면, 이제 재생 중인 엔진의 곡은 이미 이어서 재생이 시작된 것이므로 예정에서 뺀다.
+    /// 재생 엔진이 바뀌면, 이제 재생 중인 엔진의 앞쪽 구간은 이미 이어서 재생이 시작된 것이므로 예정에서 뺀다.
     func activeEngineChangedForChain() {
         guard !pendingChain.isEmpty else { return }
         let before = pendingChain.count
         switch activeEngine {
-        case .files: pendingChain.removeAll { $0.file != nil }
-        case .appleMusic: pendingChain.removeAll { $0.entry != nil }
+        case .files:
+            while let first = pendingChain.first, first.file != nil { pendingChain.removeFirst() }
+        case .appleMusic:
+            while let first = pendingChain.first, first.entry != nil { pendingChain.removeFirst() }
         }
         if pendingChain.count != before { syncPendingChain() }
     }

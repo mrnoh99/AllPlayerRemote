@@ -252,8 +252,23 @@ enum FWRemoteCommand: Codable, Hashable {
     case removePlaylistEntry(playlistID: String, at: [Int])
     /// Toggle a track's membership in the built-in Favorites playlist.
     case toggleFavorite(track: FWRemoteQueueTrack)
-    /// When the Apple Music queue finishes, play `tracks` from the start. An empty list cancels it.
-    case chainAfterAppleMusic(tracks: [FWRemoteQueueTrack])
+    /// Replace the "play next, after the current queue" list. When the playing engine's queue finishes,
+    /// the first run starts on its engine (files or Apple Music), then the next run, and so on. Empty clears it.
+    case setChain(runs: [FWRemoteChainRun])
+}
+
+/// One Apple Music song inside a chain run.
+struct FWRemoteChainMusic: Codable, Hashable {
+    var id: String
+    var title: String
+    var artist: String? = nil
+    var storeID: String? = nil
+}
+
+/// A run of consecutive songs for one engine: exactly one of `files` / `music` is set.
+struct FWRemoteChainRun: Codable, Hashable {
+    var files: [FWRemoteQueueTrack]? = nil
+    var music: [FWRemoteChainMusic]? = nil
 }
 
 /// Album artwork for one track, sent player → remote (separately from the
