@@ -172,6 +172,16 @@ struct RemoteControlView: View {
 
     // MARK: - 제목/아티스트 + ⋯
 
+    /// 곡 아래 형식 배지: 파일은 아이패드가 알려 준 "FLAC · 96 kHz", Apple Music 은 이름만
+    private var formatBadgeText: String? {
+        guard let np = app.nowPlaying, !np.title.isEmpty, np.title != "재생 중인 곡 없음" else { return nil }
+        if app.activeEngine == .files {
+            if let out = np.output, out.portType == "FWPlayer", let f = out.portName, !f.isEmpty { return f }
+            return nil
+        }
+        return "Apple Music"
+    }
+
     private var titleRow: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
@@ -183,6 +193,16 @@ struct RemoteControlView: View {
                     Text(artist)
                         .font(.title3)
                         .foregroundStyle(.white.opacity(0.65))
+                        .lineLimit(1)
+                }
+                if let badge = formatBadgeText {
+                    Text(badge)
+                        .font(.caption2.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(Color.white.opacity(0.16)))
+                        .padding(.top, 3)
                         .lineLimit(1)
                 }
             }
