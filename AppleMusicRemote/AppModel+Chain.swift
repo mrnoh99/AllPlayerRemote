@@ -34,6 +34,16 @@ extension AppModel {
         syncPendingChain()
     }
 
+    /// 예정 곡 하나를 다른 자리로 옮긴다(to 는 옮긴 뒤의 번호).
+    func movePending(from index: Int, to target: Int) {
+        guard pendingChain.indices.contains(index) else { return }
+        let to = min(max(target, 0), pendingChain.count - 1)
+        guard to != index else { return }
+        Haptics.selection()
+        pendingChain.insert(pendingChain.remove(at: index), at: to)
+        syncPendingChain()
+    }
+
     func clearPending() {
         pendingChain.removeAll()
         syncPendingChain()
@@ -69,9 +79,41 @@ struct PendingChainSection: View {
     var body: some View {
         if !app.pendingChain.isEmpty {
             Section {
-                ForEach(app.pendingChain) { item in
-                    LibraryRow(title: item.title, subtitle: item.subtitle, leading: .icon("music.note"))
-                        .opacity(0.85)
+                ForEach(Array(app.pendingChain.enumerated()), id: \.element.id) { index, item in
+                    HStack(spacing: 0) {
+                        LibraryRow(title: item.title, subtitle: item.subtitle, leading: .icon("music.note"))
+                            .opacity(0.85)
+                        Menu {
+                            Button { app.movePending(from: index, to: 0) } label: {
+                                Label("맨 위로", systemImage: "arrow.up.to.line")
+                            }
+                            .disabled(index == 0)
+                            Button { app.movePending(from: index, to: index - 1) } label: {
+                                Label("위로 이동", systemImage: "arrow.up")
+                            }
+                            .disabled(index == 0)
+                            Button { app.movePending(from: index, to: index + 1) } label: {
+                                Label("아래로 이동", systemImage: "arrow.down")
+                            }
+                            .disabled(index >= app.pendingChain.count - 1)
+                            Button { app.movePending(from: index, to: app.pendingChain.count - 1) } label: {
+                                Label("맨 아래로", systemImage: "arrow.down.to.line")
+                            }
+                            .disabled(index >= app.pendingChain.count - 1)
+                            Divider()
+                            Button(role: .destructive) { app.removePending(at: IndexSet(integer: index)) } label: {
+                                Label("지우기", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                                .accessibilityLabel("\(item.title) 메뉴")
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .onDelete { app.removePending(at: $0) }
             } header: {
@@ -82,7 +124,7 @@ struct PendingChainSection: View {
                         .font(.caption)
                 }
             } footer: {
-                Text("지금 대기열이 끝나면 이어서 재생됩니다. 왼쪽으로 밀어 지울 수 있습니다.")
+                Text("지금 대기열이 끝나면 이어서 재생됩니다. ⋯ 메뉴로 순서를 바꾸고, 왼쪽으로 밀어 지울 수 있습니다.")
             }
         }
     }
