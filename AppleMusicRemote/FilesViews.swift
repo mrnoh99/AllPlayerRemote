@@ -482,8 +482,6 @@ struct FilesQueueView: View {
                                     }
                                 } header: {
                                     Text("재생 대기열 (\(queue.count - cur)곡)")
-                                } footer: {
-                                    Text("오른쪽 ≡ 를 끌어 순서를 바꾸고, 왼쪽으로 밀어 지울 수 있으며 바로 반영됩니다.")
                                 }
                             }
                             PendingChainSection(app: app)
