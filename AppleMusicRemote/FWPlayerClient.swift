@@ -423,6 +423,19 @@ final class FWPlayerClient: ObservableObject {
         if endpoint != nil { reconnect() }
     }
 
+    /// 백그라운드에서 앱이 살아 있는 동안(무음 오디오 유지) 주기적으로 부른다: 연결이 안 된 채로 찾기만 하고 있으면 다시 시도한다.
+    /// 포그라운드로 돌아와야 붙던 문제를 줄이기 위한 것이다. 연결 중·PIN 입력 중에는 건드리지 않는다.
+    func healIfDisconnected() {
+        guard started, !isBackgrounded else { return }
+        switch status {
+        case .searching, .failed:
+            AppLog.shared.add("AllPlayer", "연결이 안 되어 있어 다시 시도")
+            if endpoint != nil { reconnect() } else { rescan() }
+        default:
+            break
+        }
+    }
+
     /// 앱이 뒤로 가면: 반쯤 죽은 연결을 두지 않도록 깨끗이 끊는다(마지막 상태는 화면에 남는다)
     func appDidEnterBackground() {
         isBackgrounded = true

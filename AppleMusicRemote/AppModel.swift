@@ -163,6 +163,22 @@ final class AppModel: ObservableObject {
         loadCachedLists()
         wire()
         resumeNetworkingIfNeeded()
+        startConnectionWatchdog()
+    }
+
+    private var connectionWatchdog: Timer?
+
+    /// 20초마다 연결 상태를 보고, 끊겨 있으면 파일용(AllPlayer)·Apple Music 연결을 다시 시도한다.
+    /// 백그라운드(무음 오디오로 살아 있는 동안)에서도 돈다 — 그렇지 않으면 앱을 다시 열어야 붙는다.
+    private func startConnectionWatchdog() {
+        connectionWatchdog?.invalidate()
+        let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if !self.fw.isConnected { self.fw.healIfDisconnected() }
+            if !self.multipeer.isConnected { self.multipeer.wakeUp() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        connectionWatchdog = t
     }
 
     // MARK: - 플레이리스트 목록 디스크 캐시 (리모컨: 오프라인에서도 마지막 목록 표시)
