@@ -239,7 +239,7 @@ struct QueueView: View {
                         PendingChainSection(app: app)
                     }
                     .listStyle(.plain)
-                    .scrollDisabled(drag != nil)   // 끄는 동안 목록이 같이 스크롤되지 않게
+                    .scrollDisabled(drag != nil || app.queueDragActive)   // 끄는 동안 목록이 같이 스크롤되지 않게
                     .onPreferenceChange(QueueRowHeightKey.self) { if $0 > 0 { rowHeight = $0 } }
                     .onAppear {
                         // 재생한 곡이 위에 있어도 열 때는 재생 중인 곡이 보이게 한다

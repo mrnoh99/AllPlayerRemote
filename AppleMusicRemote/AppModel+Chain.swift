@@ -84,59 +84,54 @@ extension AppModel {
     }
 }
 
-/// 대기열 화면 맨 끝: '이어서 재생 예정' 구역 — 지우기만 하면 된다.
+/// 끌고 있는 '이어서 재생 예정' 행(번호)과 세로 이동량
+private struct PendingDragInfo: Equatable {
+    var index: Int
+    var y: CGFloat
+}
+
+private struct PendingRowHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// 대기열 화면 맨 끝: '이어서 재생 예정' 구역. 행 모양과 메뉴는 파일·Apple Music 대기열 행과 같다:
+/// ☆ · 앨범아트 · 제목 · ⋯ 메뉴 · ≡(끌어서 순서 변경).
 struct PendingChainSection: View {
     @ObservedObject var app: AppModel
+    @State private var drag: PendingDragInfo?
+    @State private var rowHeight: CGFloat = 56
+
+    private func target(from: Int, translation: CGFloat) -> Int {
+        let steps = Int((translation / max(rowHeight, 40)).rounded())
+        return min(max(from + steps, 0), app.pendingChain.count - 1)
+    }
 
     var body: some View {
         if !app.pendingChain.isEmpty {
             Section {
                 ForEach(Array(app.pendingChain.enumerated()), id: \.element.id) { index, item in
-                    HStack(spacing: 0) {
-                        Button {
-                            Haptics.light()
-                            app.playPending(at: index, fromHere: true)
-                        } label: {
-                            LibraryRow(title: item.title, subtitle: item.subtitle, leading: .icon("music.note"))
+                    PendingRow(app: app, fw: app.fw, item: item, index: index, count: app.pendingChain.count,
+                               dragging: drag?.index == index,
+                               onDrag: { y in
+                                   if drag == nil { app.queueDragActive = true }
+                                   drag = PendingDragInfo(index: index, y: y)
+                               },
+                               onDrop: { y in
+                                   let to = target(from: index, translation: y)
+                                   drag = nil
+                                   app.queueDragActive = false
+                                   app.movePending(from: index, to: to)
+                               })
+                    .background(GeometryReader { g in Color.clear.preference(key: PendingRowHeightKey.self, value: g.size.height) })
+                    // 끄는 동안: 끌고 있는 행은 손가락을 따라가고, 놓을 자리에 선을 그린다
+                    .offset(y: drag.map { $0.index == index ? $0.y : 0 } ?? 0)
+                    .zIndex(drag?.index == index ? 1 : 0)
+                    .background(drag?.index == index ? Color.white.opacity(0.10) : Color.clear)
+                    .overlay(alignment: (drag.map { index <= $0.index } ?? true) ? .top : .bottom) {
+                        if let d = drag, d.index != index, target(from: d.index, translation: d.y) == index {
+                            Rectangle().fill(app.themeAccent).frame(height: 2)
                         }
-                        .buttonStyle(.plain)
-                        Menu {
-                            Button { app.playPending(at: index, fromHere: false) } label: {
-                                Label("지금 재생", systemImage: "play.fill")
-                            }
-                            Button { app.playPending(at: index, fromHere: true) } label: {
-                                Label("여기부터 재생", systemImage: "play.circle")
-                            }
-                            Divider()
-                            Button { app.movePending(from: index, to: 0) } label: {
-                                Label("맨 위로", systemImage: "arrow.up.to.line")
-                            }
-                            .disabled(index == 0)
-                            Button { app.movePending(from: index, to: index - 1) } label: {
-                                Label("위로 이동", systemImage: "arrow.up")
-                            }
-                            .disabled(index == 0)
-                            Button { app.movePending(from: index, to: index + 1) } label: {
-                                Label("아래로 이동", systemImage: "arrow.down")
-                            }
-                            .disabled(index >= app.pendingChain.count - 1)
-                            Button { app.movePending(from: index, to: app.pendingChain.count - 1) } label: {
-                                Label("맨 아래로", systemImage: "arrow.down.to.line")
-                            }
-                            .disabled(index >= app.pendingChain.count - 1)
-                            Divider()
-                            Button(role: .destructive) { app.removePending(at: IndexSet(integer: index)) } label: {
-                                Label("지우기", systemImage: "trash")
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                                .accessibilityLabel("\(item.title) 메뉴")
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
                 .onDelete { app.removePending(at: $0) }
@@ -148,6 +143,133 @@ struct PendingChainSection: View {
                         .font(.caption)
                 }
             }
+            .onPreferenceChange(PendingRowHeightKey.self) { if $0 > 0 { rowHeight = $0 } }
         }
+    }
+}
+
+private struct PendingRow: View {
+    @ObservedObject var app: AppModel
+    @ObservedObject var fw: FWPlayerClient
+    let item: PendingItem
+    let index: Int
+    let count: Int
+    let dragging: Bool
+    let onDrag: (CGFloat) -> Void
+    let onDrop: (CGFloat) -> Void
+
+    @State private var pickerSong: LibraryItem?
+    @State private var showNewPlaylist = false
+    @State private var newPlaylistName = ""
+
+    private var song: LibraryItem? {
+        item.entry.map { LibraryItem(id: $0.id, title: $0.title, subtitle: $0.artist, storeID: $0.storeID) }
+    }
+
+    private var leading: LibraryRow.Leading {
+        if let f = item.file { return fw.thumbByTrack[FWPlayerClient.thumbID(f)].map { .art($0) } ?? .icon("music.note") }
+        if let e = item.entry, e.id.hasPrefix(QueueLogic.storePrefix) {
+            return .catalog(storeID: String(e.id.dropFirst(QueueLogic.storePrefix.count)), store: app.catalogArt)
+        }
+        if let e = item.entry { return .thumb(id: e.id, store: app.thumbs, placeholder: "music.note") }
+        return .icon("music.note")
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if let f = item.file {
+                FileStar(fw: fw, track: f)
+            } else if let song {
+                FavoriteStar(app: app, item: song, on: app.isFavorite(item: song))
+            }
+            Button {
+                Haptics.light()
+                app.playPending(at: index, fromHere: true)
+            } label: {
+                LibraryRow(title: item.title, subtitle: item.subtitle, leading: leading)
+            }
+            .buttonStyle(.plain)
+            menu
+            Image(systemName: "line.3.horizontal")
+                .font(.body)
+                .foregroundStyle(dragging ? app.themeAccent : Color.secondary)
+                .frame(width: 48, height: 48)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                        .onChanged { onDrag($0.translation.height) }
+                        .onEnded { onDrop($0.translation.height) }
+                )
+                .accessibilityLabel("순서 이동")
+        }
+        .onAppear { if let f = item.file { fw.requestThumbnail(for: f) } }
+        .sheet(item: $pickerSong) { PlaylistPickerSheet(app: app, song: $0) }
+        .alert("새 플레이리스트", isPresented: $showNewPlaylist) {
+            TextField("이름", text: $newPlaylistName)
+            Button("만들기") {
+                if let f = item.file { app.createFilesPlaylist(name: newPlaylistName, tracks: [f]) }
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("AllPlayer 에 새 플레이리스트를 만들고 이 곡을 넣습니다.")
+        }
+    }
+
+    /// 파일·Apple Music 대기열 행과 같은 순서의 ⋯ 메뉴
+    private var menu: some View {
+        Menu {
+            Button { app.playPending(at: index, fromHere: false) } label: {
+                Label("지금 재생", systemImage: "play.fill")
+            }
+            Button { app.playPending(at: index, fromHere: true) } label: {
+                Label("여기부터 재생", systemImage: "play.circle")
+            }
+            if let f = item.file {
+                Menu {
+                    Button {
+                        newPlaylistName = ""
+                        showNewPlaylist = true
+                    } label: { Label("새 플레이리스트…", systemImage: "plus") }
+                    let lists = fw.library?.playlists ?? []
+                    if !lists.isEmpty { Divider() }
+                    ForEach(lists) { list in
+                        Button(list.name) { app.addFilesToPlaylist(list, tracks: [f]) }
+                    }
+                } label: { Label("플레이리스트에 추가", systemImage: "music.note.list") }
+                .disabled(!fw.isConnected)
+            } else if let song {
+                Button {
+                    app.requestLibrary(.playlistTree)
+                    pickerSong = song
+                } label: { Label("플레이리스트에 추가", systemImage: "text.badge.plus") }
+            }
+            Divider()
+            Button { app.movePending(from: index, to: 0) } label: { Label("맨 위로", systemImage: "arrow.up.to.line") }
+                .disabled(index == 0)
+            Button { app.movePending(from: index, to: index - 1) } label: { Label("위로 이동", systemImage: "arrow.up") }
+                .disabled(index == 0)
+            Button { app.movePending(from: index, to: index + 1) } label: { Label("아래로 이동", systemImage: "arrow.down") }
+                .disabled(index >= count - 1)
+            Button { app.movePending(from: index, to: count - 1) } label: { Label("맨 아래로", systemImage: "arrow.down.to.line") }
+                .disabled(index >= count - 1)
+            if let song, let sid = song.favoriteStoreID, !app.isFavorite(item: song) {
+                Divider()
+                Button { app.setFavorite(storeID: sid, loved: true, title: song.title) } label: {
+                    Label("즐겨찾기에 추가", systemImage: "star")
+                }
+            }
+            Divider()
+            Button(role: .destructive) { app.removePending(at: IndexSet(integer: index)) } label: {
+                Label("대기열에서 제거", systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .accessibilityLabel("\(item.title) 메뉴")
+        }
+        .buttonStyle(.plain)
     }
 }
