@@ -46,7 +46,7 @@ final class FWMappingTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(np.output?.sampleRate), 96_000, accuracy: 0.01)
         XCTAssertEqual(np.output?.portType, "FWPlayer")
         // 음원 형식 줄은 'USB DAC 아님' 같은 오해를 부르는 문구 없이 FWPlayer 가 알려 준 값으로 표시된다
-        XCTAssertEqual(np.outputLines, ["음원 형식(FWPlayer가 알려 준 값): 96 kHz · 24-bit · Stereo"])
+        XCTAssertEqual(np.outputLines, ["음원 형식(AllPlayer가 알려 준 값): 96 kHz · 24-bit · Stereo"])
     }
 
     func testNoCurrentTrackGivesNoNowPlaying() {
