@@ -116,8 +116,9 @@ final class FWPlayerClient: ObservableObject {
     private func startBrowser() {
         guard started, browser == nil else { return }
         let params = NWParameters()
-        // PhoneToPad 의 LAN 연결과 같게: 같은 공유기 경로만 쓴다. AWDL 을 타면 주소 확인이 느리고 들쭉날쭉하다.
-        params.includePeerToPeer = false
+        // 원래 FWPlayerRemote 와 같게 P2P(AWDL) 경로도 찾는다: Mac 의 AllPlayer 처럼 네트워크가 다른 기기도 찾아야 한다.
+        // 같은 공유기에서는 지난번 IPv4 주소로 먼저 붙으므로(connect) 느려지지 않는다. 연결 자체의 매개변수는 그대로다.
+        params.includePeerToPeer = true
         let browser = NWBrowser(for: .bonjour(type: fwRemoteServiceType, domain: nil), using: params)
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             let found = results.compactMap { r -> FWDiscoveredPlayer? in
