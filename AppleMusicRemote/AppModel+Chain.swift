@@ -53,6 +53,20 @@ extension AppModel {
         withAnimation { showNowPlaying = true }
     }
 
+    /// 예정 곡을 현재 대기열의 '다음에 재생' 자리로 옮긴다(지우고 바로 다음으로 다시 추가). 어느 자리에 넣을지는 아이패드가 정한다.
+    func promotePending(at index: Int) {
+        guard pendingChain.indices.contains(index) else { return }
+        guard fw.isConnected else {
+            showToast("⚠️ 아이패드의 AllPlayer와 연결되어 있지 않습니다")
+            return
+        }
+        let item = pendingChain[index]
+        fw.chainRemove([item.id])
+        fw.chainAdd([item.wire], placement: "next")
+        showToast("현재 대기열 다음으로 옮김: " + item.title)
+        Haptics.success()
+    }
+
     func removePending(at offsets: IndexSet) {
         removePending(ids: Set(offsets.compactMap { pendingChain.indices.contains($0) ? pendingChain[$0].id : nil }))
     }
@@ -223,6 +237,9 @@ private struct PendingRow: View {
             }
             Button { app.playPending(at: index, fromHere: true) } label: {
                 Label("여기부터 재생", systemImage: "play.circle")
+            }
+            Button { app.promotePending(at: index) } label: {
+                Label("현재 대기열 다음으로", systemImage: "text.line.first.and.arrowtriangle.forward")
             }
             if let f = item.file {
                 Menu {
