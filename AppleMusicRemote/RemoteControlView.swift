@@ -179,6 +179,7 @@ struct RemoteControlView: View {
             if let out = np.output, out.portType == "FWPlayer", let f = out.portName, !f.isEmpty { return f }
             return nil
         }
+        if let q = np.catalog?.badgeQuality { return "Apple Music · \(q) 제공" }
         return "Apple Music"
     }
 
