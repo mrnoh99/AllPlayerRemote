@@ -8,7 +8,49 @@ struct RemoteRootView: View {
     @ObservedObject var app: AppModel
     @ObservedObject var net: MultipeerService
 
+    private var hasTrack: Bool {
+        guard let np = app.nowPlaying else { return false }
+        return !np.title.isEmpty && np.title != "재생 중인 곡 없음"
+    }
+
     var body: some View {
+        tabs
+            .onChange(of: app.remoteTab) { _, _ in Haptics.selection() }   // 하단 탭 전환
+            .sheet(isPresented: $app.showNowPlaying) {
+                RemoteControlView(app: app, net: net)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.hidden)
+            }
+            .overlay(alignment: .bottom) {
+                if let toast = app.enqueueToast {
+                    Text(toast)
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(.bottom, 130)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: app.enqueueToast)
+    }
+
+    /// 탭 화면들. iOS 26 이상이면 Apple Music 처럼 스크롤을 내릴 때 탭 바가 줄어들고,
+    /// 미니플레이어는 탭 바 위(펼침)·탭 바 옆(줄어듦)에 붙는 하단 액세서리가 된다.
+    @ViewBuilder private var tabs: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            tabView
+                .tabBarMinimizeBehavior(.onScrollDown)
+                .modifier(BottomAccessoryModifier(app: app, net: net, enabled: hasTrack))
+        } else {
+            tabView
+        }
+        #else
+        tabView
+        #endif
+    }
+
+    private var tabView: some View {
         TabView(selection: $app.remoteTab) {
             AppleMusicHomeView(app: app, net: net, mode: .home)
                 .miniPlayerInset(app: app, net: net)
@@ -36,23 +78,6 @@ struct RemoteRootView: View {
                 .tag(RemoteTab.sacd)
                 .tabItem { Label("리모콘", systemImage: "av.remote") }
         }
-        .onChange(of: app.remoteTab) { _, _ in Haptics.selection() }   // 하단 탭 전환
-        .sheet(isPresented: $app.showNowPlaying) {
-            RemoteControlView(app: app, net: net)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.hidden)
-        }
-        .overlay(alignment: .bottom) {
-            if let toast = app.enqueueToast {
-                Text(toast)
-                    .font(.footnote.weight(.semibold))
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .padding(.bottom, 130)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.easeInOut(duration: 0.25), value: app.enqueueToast)
     }
 }
 
@@ -60,19 +85,65 @@ extension View {
     /// 미니플레이어를 각 탭 콘텐츠의 하단 safeAreaInset 으로 붙인다.
     /// TabView 전체에 붙이면 하단 탭 바 위에 겹쳐 그려져 탭 버튼을 가리므로, 탭 안쪽에 붙여
     /// 탭 바 바로 위에 놓이게 하고 리스트도 그만큼 공간을 비운다.
+    @ViewBuilder
     func miniPlayerInset(app: AppModel, net: MultipeerService) -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) {
-            MiniPlayerBar(app: app, net: net)
-                .padding(.horizontal, 8)
-                .padding(.bottom, 4)
+        if usesBottomAccessory {
+            self   // iOS 26: 탭 바의 하단 액세서리가 미니플레이어를 맡는다
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0) {
+                MiniPlayerBar(app: app, net: net)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 4)
+            }
         }
     }
 }
+
+/// iOS 26 이상(그리고 그 SDK 로 빌드)일 때만 true
+var usesBottomAccessory: Bool {
+    #if compiler(>=6.2)
+    if #available(iOS 26.0, *) { return true }
+    #endif
+    return false
+}
+
+#if compiler(>=6.2)
+@available(iOS 26.0, *)
+private struct BottomAccessoryModifier: ViewModifier {
+    @ObservedObject var app: AppModel
+    @ObservedObject var net: MultipeerService
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            content.tabViewBottomAccessory(isEnabled: enabled) { AccessoryMiniPlayer(app: app, net: net) }
+        } else {
+            content.tabViewBottomAccessory { AccessoryMiniPlayer(app: app, net: net) }
+        }
+    }
+}
+
+/// 탭 바가 줄어들면(.inline) 앨범아트·제목·재생 버튼만 남긴다.
+@available(iOS 26.0, *)
+private struct AccessoryMiniPlayer: View {
+    @ObservedObject var app: AppModel
+    @ObservedObject var net: MultipeerService
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    var body: some View {
+        MiniPlayerBar(app: app, net: net, accessory: true, compact: placement == .inline)
+    }
+}
+#endif
 
 /// Apple Music 스타일 미니플레이어 — 앨범아트 + 제목 + 재생/다음. 탭하면 전체 재생 화면.
 struct MiniPlayerBar: View {
     @ObservedObject var app: AppModel
     @ObservedObject var net: MultipeerService
+    /// true 이면 탭 바 하단 액세서리 안에서 그려진다(배경·테두리는 시스템 글라스가 맡음)
+    var accessory = false
+    /// 탭 바가 줄어든 상태 — 다음 곡 버튼을 숨긴다
+    var compact = false
     @State private var art: UIImage?
 
     private var hasTrack: Bool {
@@ -98,16 +169,22 @@ struct MiniPlayerBar: View {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title3)
                 }
                 .buttonStyle(.plain).foregroundStyle(.white)
-                Button { app.sendCommand(.next) } label: {
-                    Image(systemName: "forward.fill").font(.title3)
+                if !compact {
+                    Button { app.sendCommand(.next) } label: {
+                        Image(systemName: "forward.fill").font(.title3)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.white)
+                    .padding(.leading, 6)
                 }
-                .buttonStyle(.plain).foregroundStyle(.white)
-                .padding(.leading, 6)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.08), lineWidth: 1))
+            .padding(.horizontal, accessory ? 6 : 10)
+            .padding(.vertical, accessory ? 0 : 8)
+            .background {
+                if !accessory { RoundedRectangle(cornerRadius: 12).fill(.ultraThinMaterial) }
+            }
+            .overlay {
+                if !accessory { RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.08), lineWidth: 1) }
+            }
             .contentShape(Rectangle())
             // 연결이 끊기면 흐리게 + 아이콘 — 마지막 곡 정보가 지금 상태처럼 보이지 않게
             .opacity(app.engineConnected(net) ? 1 : 0.5)
