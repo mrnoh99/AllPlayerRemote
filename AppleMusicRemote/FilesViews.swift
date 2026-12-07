@@ -490,6 +490,7 @@ struct FilesQueueView: View {
     @ObservedObject var fw: FWPlayerClient
     @Environment(\.dismiss) private var dismiss
     @State private var confirmClear = false
+    @State private var showSave = false
     @State private var selecting = false
     @State private var selected: Set<String> = []
     @GestureState private var drag: FilesDragInfo?
@@ -571,14 +572,32 @@ struct FilesQueueView: View {
                     Button("닫기") { dismiss() }
                 }
                 if !queue.isEmpty {
+                    // Apple Music 대기열 화면과 같은 메뉴: 플레이리스트로 저장 · 모두 지우기
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("모두 지우기", role: .destructive) { confirmClear = true }
+                        Menu {
+                            Button { showSave = true } label: {
+                                Label("플레이리스트로 저장…", systemImage: "text.badge.plus")
+                            }
+                            Button(role: .destructive) { confirmClear = true } label: {
+                                Label("모두 지우기", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
                     }
                 }
             }
-            .confirmationDialog("파일 대기열 \(queue.count)곡을 모두 지울까요?", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("모두 지우기", role: .destructive) { fw.clearQueue() }
+            .confirmationDialog("재생한 \(cur)곡과 대기 중인 \(max(queue.count - cur - 1, 0))곡, 이어서 재생 예정 \(app.pendingChain.count)곡을 모두 지울까요? (재생 중인 곡은 남습니다)",
+                                isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("모두 지우기", role: .destructive) {
+                    fw.clearQueue()
+                    app.clearPending()
+                    app.showToast("대기열을 모두 지웠습니다. 지금 곡이 끝나면 재생이 멈춥니다")
+                }
                 Button("취소", role: .cancel) {}
+            }
+            .sheet(isPresented: $showSave) {
+                SaveFilesQueueSheet(fw: fw, tracks: queue, current: cur)
             }
         }
         .presentationDetents([.large])
@@ -832,5 +851,46 @@ struct FilesSearchView: View {
         }
         .listStyle(.plain)
         .bottomClearance()
+    }
+}
+
+
+/// 파일 대기열(재생 중인 곡부터)을 아이패드 AllPlayer 의 새 플레이리스트로 저장하는 시트
+private struct SaveFilesQueueSheet: View {
+    @ObservedObject var fw: FWPlayerClient
+    let tracks: [FWRemoteTrack]
+    let current: Int
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = PlaylistNaming.defaultName(for: Date())
+    @State private var includePlayed = false
+
+    private var chosen: [FWRemoteTrack] { includePlayed ? tracks : Array(tracks[min(current, tracks.count)...]) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("플레이리스트 이름") { TextField("이름", text: $name) }
+                Section {
+                    Toggle("이미 재생한 곡 포함 (\(current)곡)", isOn: $includePlayed)
+                        .disabled(current == 0)
+                } footer: {
+                    Text("재생 중인 곡부터 남은 대기열을 저장합니다. 총 \(chosen.count)곡이 아이패드에 새 플레이리스트로 만들어집니다.")
+                }
+            }
+            .navigationTitle("플레이리스트로 저장")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("취소") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("저장") {
+                        let q = chosen.compactMap { FWMapping.queueTrack(from: $0) }
+                        fw.createPlaylist(name: name, tracks: q)
+                        dismiss()
+                    }
+                    .disabled(chosen.isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
