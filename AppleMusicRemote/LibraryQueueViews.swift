@@ -303,10 +303,11 @@ struct QueueView: View {
                     }
                 }
             }
-            .confirmationDialog("재생한 \(app.appQueueHistory.count)곡과 대기 중인 \(max(managedRows.count - 1, 0))곡을 모두 지울까요? (재생 중인 곡은 남습니다)",
+            .confirmationDialog("재생한 \(app.appQueueHistory.count)곡과 대기 중인 \(max(managedRows.count - 1, 0))곡, 이어서 재생 예정 \(app.pendingChain.count)곡을 모두 지울까요? (재생 중인 곡은 남습니다)",
                                 isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("모두 지우기", role: .destructive) {
                     app.clearQueue()
+                    app.clearPending()
                     app.showToast("재생한 곡과 대기열을 모두 지웠습니다. 지금 곡이 끝나면 재생이 멈춥니다")
                 }
                 Button("취소", role: .cancel) {}
